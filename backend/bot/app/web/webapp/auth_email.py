@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 
 from bot.app.web.context import (
     get_email_auth_service,
+    get_i18n,
     get_session_factory,
     get_settings,
 )
@@ -18,6 +19,7 @@ from config.settings import Settings
 from db.dal import security_dal, user_dal, user_email_dal
 from db.models import User
 
+from .assets import _initial_webapp_language
 from .auth_common import (
     _build_webapp_auth_response,
     _verify_email_password,
@@ -220,10 +222,19 @@ async def email_auth_verify_route(request: web.Request) -> web.Response:
                 if invite_check.requires_invite:
                     await session.rollback()
                     return _registration_invite_required_response()
+                i18n_instance = get_i18n(request) if hasattr(request, "app") else None
+                locales_data = (
+                    getattr(i18n_instance, "locales_data", None) if i18n_instance else None
+                )
+                initial_lang = (
+                    _initial_webapp_language(request, locales_data, settings.DEFAULT_LANGUAGE)
+                    if isinstance(locales_data, dict) and locales_data
+                    else _normalize_language(settings.DEFAULT_LANGUAGE)
+                )
                 db_user, _ = await user_dal.create_email_user(
                     session,
                     email=email,
-                    language_code=_normalize_language(settings.DEFAULT_LANGUAGE),
+                    language_code=initial_lang,
                     email_verified_at=datetime.now(UTC),
                     referred_by_id=invite_check.referrer_user_id,
                     partner_user_id=invite_check.partner_user_id,
@@ -326,10 +337,19 @@ async def email_auth_magic_route(request: web.Request) -> web.Response:
                 if invite_check.requires_invite:
                     await session.rollback()
                     return _registration_invite_required_response()
+                i18n_instance = get_i18n(request) if hasattr(request, "app") else None
+                locales_data = (
+                    getattr(i18n_instance, "locales_data", None) if i18n_instance else None
+                )
+                initial_lang = (
+                    _initial_webapp_language(request, locales_data, settings.DEFAULT_LANGUAGE)
+                    if isinstance(locales_data, dict) and locales_data
+                    else _normalize_language(settings.DEFAULT_LANGUAGE)
+                )
                 db_user, _ = await user_dal.create_email_user(
                     session,
                     email=verified_email,
-                    language_code=_normalize_language(settings.DEFAULT_LANGUAGE),
+                    language_code=initial_lang,
                     email_verified_at=datetime.now(UTC),
                     referred_by_id=invite_check.referrer_user_id,
                     partner_user_id=invite_check.partner_user_id,

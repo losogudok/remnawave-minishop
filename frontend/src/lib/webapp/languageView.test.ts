@@ -47,4 +47,21 @@ describe("computeLanguageView", () => {
       flag: "\u{1F3F3}\uFE0F",
     });
   });
+
+  it("provides built-in labels and flags for kk, ky, tg, and uz", () => {
+    const view = computeLanguageView({
+      cfgLanguages: [{ code: "kk" }, { code: "ky" }, { code: "tg" }, { code: "uz" }],
+      currentLang: "uz",
+      i18nMessages: {},
+    });
+
+    expect(view.languageCodes).toEqual(["ru", "en", "kk", "ky", "tg", "uz"]);
+    expect(view.languageOptions.slice(2)).toEqual([
+      { value: "kk", label: "Kazakh", flag: "\u{1F1F0}\u{1F1FF}" },
+      { value: "ky", label: "Kyrgyz", flag: "\u{1F1F0}\u{1F1EC}" },
+      { value: "tg", label: "Tajik", flag: "\u{1F1F9}\u{1F1EF}" },
+      { value: "uz", label: "Oʻzbekcha", flag: "\u{1F1FA}\u{1F1FF}" },
+    ]);
+    expect(view.currentLanguageOption?.value).toBe("uz");
+  });
 });

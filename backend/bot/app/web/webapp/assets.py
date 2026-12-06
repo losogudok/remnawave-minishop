@@ -21,9 +21,9 @@ from bot.app.web.context import (
 )
 from bot.app.web.webapp_auth import verify_webapp_session_token
 from bot.middlewares.i18n import (
-    is_valid_locale_language_code,
     locale_language_options,
-    normalize_locale_language_code,
+    match_supported_language,
+    parse_accept_language_header,
 )
 from bot.plugins.extensions.auth import public_login_providers
 from bot.services.legal_document_links import legal_document_links
@@ -435,13 +435,7 @@ WEBAPP_LANGUAGE_COOKIE = "minishop_lang"
 def _match_webapp_language(raw_language: object, locales_data: object) -> str:
     if not raw_language or not isinstance(locales_data, dict):
         return ""
-    language = normalize_locale_language_code(str(raw_language), prefer_known_base=False)
-    if not is_valid_locale_language_code(language):
-        return ""
-    if language in locales_data:
-        return language
-    base_language = language.split("-", 1)[0]
-    return base_language if base_language in locales_data else ""
+    return match_supported_language(raw_language, locales_data.keys())
 
 
 def _initial_webapp_language(
@@ -450,11 +444,11 @@ def _initial_webapp_language(
     query = getattr(request, "query", {}) or {}
     cookies = getattr(request, "cookies", {}) or {}
     headers = getattr(request, "headers", {}) or {}
-    accepted = str(headers.get("Accept-Language") or "").split(",")
+    accepted = parse_accept_language_header(headers.get("Accept-Language"))
     for candidate in (
         query.get("lang"),
         cookies.get(WEBAPP_LANGUAGE_COOKIE),
-        *(entry.split(";", 1)[0].strip() for entry in accepted),
+        *accepted,
         default_language,
     ):
         language = _match_webapp_language(candidate, locales_data)

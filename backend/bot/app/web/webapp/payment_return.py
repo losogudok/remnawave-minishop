@@ -10,8 +10,10 @@ from urllib.parse import urlsplit
 from aiohttp import web
 
 from bot.app.web.context import get_i18n, get_settings
+from bot.middlewares.i18n import match_supported_language, parse_accept_language_header
 from config.settings import Settings
 
+from .assets import WEBAPP_LANGUAGE_COOKIE, _initial_webapp_language
 from .auth_common import _public_webapp_base_url
 from .common import _normalize_language
 
@@ -117,15 +119,21 @@ def _payment_return_i18n_payload(request: web.Request, lang: str) -> dict[str, s
 
 
 def _request_language(request: web.Request, settings: Settings) -> str:
+    i18n_instance: object | None = get_i18n(request) if hasattr(request, "app") else None
+    locales_data = getattr(i18n_instance, "locales_data", None) if i18n_instance else None
+    if isinstance(locales_data, dict) and locales_data:
+        return _initial_webapp_language(request, locales_data, settings.DEFAULT_LANGUAGE)
+
     query = getattr(request, "query", {}) or {}
-    explicit = str(query.get("lang") or "").strip()
+    cookies = getattr(request, "cookies", {}) or {}
+    headers = getattr(request, "headers", {}) or {}
+    explicit = str(query.get("lang") or cookies.get(WEBAPP_LANGUAGE_COOKIE) or "").strip()
     if explicit:
         return _normalize_language(explicit)
-    accept = str(request.headers.get("Accept-Language") or "").strip().lower()
-    if accept.startswith("ru"):
-        return "ru"
-    if accept.startswith("en"):
-        return "en"
+    for tag in parse_accept_language_header(headers.get("Accept-Language")):
+        matched = match_supported_language(tag, ("ru", "en", "kk", "ky", "tg", "uz"))
+        if matched:
+            return matched
     return _normalize_language(settings.DEFAULT_LANGUAGE)
 
 

@@ -1,4 +1,5 @@
 import { adminErrorMessage } from "../errors.js";
+import { LANGUAGE_LABELS } from "../../webapp/constants";
 import {
   buildAdminTranslationsPath,
   unwrap,
@@ -119,15 +120,7 @@ function isValidLanguageCode(value: string): boolean {
 }
 
 function languageLabel(code: string): string {
-  const labels: Record<string, string> = {
-    ru: "Russian",
-    en: "English",
-    de: "Deutsch",
-    es: "Español",
-    fr: "Français",
-    "pt-br": "Português (BR)",
-    uk: "Ukrainian",
-  };
+  const labels: Record<string, string> = LANGUAGE_LABELS;
   return labels[code] || code.toUpperCase();
 }
 

@@ -125,7 +125,16 @@ def test_telegram_startup_hides_tg_command_from_public_scopes_when_bot_menu_disa
         ("BotCommandScopeDefault", ["start"]),
         ("BotCommandScopeAllPrivateChats", ["start"]),
     ]
-    assert len(dispatcher["bot_instance"].set_calls) == 6
+    assert len(dispatcher["bot_instance"].set_calls) == 14
+    assert {lang for _, _, _, lang in dispatcher["bot_instance"].set_calls} == {
+        None,
+        "ru",
+        "en",
+        "kk",
+        "ky",
+        "tg",
+        "uz",
+    }
     assert all(
         [cmd.command for cmd in commands] == ["start"]
         for _, commands, _, _ in dispatcher["bot_instance"].set_calls

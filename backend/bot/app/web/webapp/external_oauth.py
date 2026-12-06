@@ -16,7 +16,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.future import select
 from sqlalchemy.orm import sessionmaker
 
-from bot.app.web.context import get_email_auth_service, get_session_factory, get_settings
+from bot.app.web.context import (
+    get_email_auth_service,
+    get_i18n,
+    get_session_factory,
+    get_settings,
+)
 from bot.app.web.webapp_auth import (
     create_signed_telegram_oauth_state,
     create_webapp_session_token,
@@ -36,6 +41,7 @@ from db.dal.user_dal import UserMergeConflictError
 from db.models import UserExternalIdentity
 
 from .account_merge_proof import confirm_merge_target, read_merge_proof, set_merge_proof
+from .assets import _initial_webapp_language
 from .auth import (
     _sync_merged_panel_identity_for_user,
     _sync_panel_identity_for_user,
@@ -307,7 +313,13 @@ async def external_oauth_start_route(request: web.Request) -> web.Response:
     )
     if purpose == "merge" and not merge_proof:
         raise web.HTTPFound(_redirect(key, purpose, "account_merge_proof_expired"))
-    language = _normalize_language(str(request.query.get("lang") or settings.DEFAULT_LANGUAGE))
+    i18n_instance = get_i18n(request) if hasattr(request, "app") else None
+    locales_data = getattr(i18n_instance, "locales_data", None) if i18n_instance else None
+    language = (
+        _initial_webapp_language(request, locales_data, settings.DEFAULT_LANGUAGE)
+        if isinstance(locales_data, dict) and locales_data
+        else _normalize_language(str(request.query.get("lang") or settings.DEFAULT_LANGUAGE))
+    )
     state = secrets.token_urlsafe(24)
     verifier = secrets.token_urlsafe(48)
     nonce = secrets.token_urlsafe(24)

@@ -13,6 +13,7 @@ from bot.infra.auto_renew import (
     stop_provider_managed_recurrence,
 )
 from bot.infra.event_payloads import AccountTelegramLinkedPayload
+from bot.middlewares.i18n import get_i18n_instance, match_supported_language
 from bot.payment_providers.shared import service_manages_recurrence
 from bot.services.subscription_service_impl.core import SubscriptionService
 from bot.utils.text_sanitizer import sanitize_display_name, sanitize_username
@@ -255,9 +256,18 @@ def _apply_telegram_profile_to_user(
     telegram_user: dict[str, Any],
     settings: Settings,
 ) -> None:
-    language_code = _normalize_language(
-        user.language_code or telegram_user.get("language_code") or settings.DEFAULT_LANGUAGE
-    )
+    if user.language_code:
+        language_code = _normalize_language(user.language_code)
+    else:
+        raw_telegram_lang = telegram_user.get("language_code")
+        i18n_instance = get_i18n_instance()
+        locales_data = getattr(i18n_instance, "locales_data", None)
+        matched_telegram_lang = (
+            match_supported_language(raw_telegram_lang, locales_data.keys())
+            if raw_telegram_lang and isinstance(locales_data, dict) and locales_data
+            else ""
+        )
+        language_code = matched_telegram_lang or _normalize_language(settings.DEFAULT_LANGUAGE)
 
     user.telegram_id = int(telegram_user["id"])
     user.username = sanitize_username(telegram_user.get("username"))

@@ -44,7 +44,7 @@ def test_disabling_bot_menu_removes_previously_published_tg_commands():
     assert bot.commands == {
         (scope_name, None, language): ["start"]
         for scope_name in ("BotCommandScopeDefault", "BotCommandScopeAllPrivateChats")
-        for language in (None, "ru", "en")
+        for language in (None, "ru", "en", "kk", "ky", "tg", "uz")
     }
 
 
@@ -64,11 +64,11 @@ def test_enabling_bot_menu_publishes_tg_command_again():
     assert bot.commands == {
         (scope_name, None, language): ["start", "tg"]
         for scope_name in ("BotCommandScopeDefault", "BotCommandScopeAllPrivateChats")
-        for language in (None, "ru", "en")
+        for language in (None, "ru", "en", "kk", "ky", "tg", "uz")
     }
 
 
-@pytest.mark.parametrize("default_language", ["ru", "en"])
+@pytest.mark.parametrize("default_language", ["ru", "en", "kk", "ky", "tg", "uz"])
 @pytest.mark.parametrize("start_description", [None, "Open shop"])
 def test_command_descriptions_follow_telegram_language(default_language, start_description):
     bot = FakeBot()
@@ -84,8 +84,12 @@ def test_command_descriptions_follow_telegram_language(default_language, start_d
     descriptions = {
         "ru": {"start": start_description or "Главное меню", "tg": "Интерфейс бота"},
         "en": {"start": start_description or "Main menu", "tg": "Bot interface"},
+        "kk": {"start": start_description or "Басты мәзір", "tg": "Бот интерфейсі"},
+        "ky": {"start": start_description or "Башкы меню", "tg": "Боттун интерфейси"},
+        "tg": {"start": start_description or "Менюи асосӣ", "tg": "Интерфейси бот"},
+        "uz": {"start": start_description or "Asosiy menyu", "tg": "Bot interfeysi"},
     }
     for scope_name in ("BotCommandScopeDefault", "BotCommandScopeAllPrivateChats"):
-        for language in ("ru", "en"):
+        for language in ("ru", "en", "kk", "ky", "tg", "uz"):
             assert bot.descriptions[(scope_name, None, language)] == descriptions[language]
         assert bot.descriptions[(scope_name, None, None)] == descriptions[default_language]

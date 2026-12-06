@@ -4,20 +4,28 @@ export const LANGUAGE_LABELS = {
   de: "Deutsch",
   es: "Español",
   fr: "Français",
+  kk: "Kazakh",
+  ky: "Kyrgyz",
   "pt-br": "Português (BR)",
   ru: "Russian",
+  tg: "Tajik",
   tr: "Türkçe",
   uk: "Ukrainian",
+  uz: "Oʻzbekcha",
 };
 export const LANGUAGE_FLAGS = {
   en: "🇬🇧",
   de: "🇩🇪",
   es: "🇪🇸",
   fr: "🇫🇷",
+  kk: "🇰🇿",
+  ky: "🇰🇬",
   "pt-br": "🇧🇷",
   ru: "🇷🇺",
+  tg: "🇹🇯",
   tr: "🇹🇷",
   uk: "🇺🇦",
+  uz: "🇺🇿",
 };
 export const WEBAPP_LANGUAGE_ORDER = ["ru", "en"];
 export const LOCALE_KEY_ALIASES = {

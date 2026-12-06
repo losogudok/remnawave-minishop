@@ -13,6 +13,7 @@ from bot.app.web.context import (
 )
 from bot.infra import events
 from bot.infra.event_payloads import ReferralBonusGrantedPayload
+from bot.middlewares.i18n import get_i18n_instance, match_supported_language
 from bot.services.partner_program_service import PartnerProgramService
 from bot.services.referral_welcome_trial import referral_welcome_bonus_joins_trial
 from bot.services.registration_invite_gate import (
@@ -313,9 +314,15 @@ async def _ensure_user_from_telegram(
     referral_param: str | None = None,
 ) -> User:
     telegram_user_id = int(telegram_user["id"])
-    telegram_language_code = _normalize_language(
-        telegram_user.get("language_code") or settings.DEFAULT_LANGUAGE
+    raw_telegram_lang = telegram_user.get("language_code")
+    i18n_instance = get_i18n_instance()
+    locales_data = getattr(i18n_instance, "locales_data", None)
+    matched_telegram_lang = (
+        match_supported_language(raw_telegram_lang, locales_data.keys())
+        if raw_telegram_lang and isinstance(locales_data, dict) and locales_data
+        else ""
     )
+    telegram_language_code = matched_telegram_lang or _normalize_language(settings.DEFAULT_LANGUAGE)
 
     profile_data = {
         "telegram_id": telegram_user_id,

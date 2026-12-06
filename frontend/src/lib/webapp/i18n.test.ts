@@ -46,4 +46,24 @@ describe("i18n language loading", () => {
 
     expect(i18n.t("wa_login_intro", {}, "Sign in fallback")).toBe("");
   });
+
+  it("normalizes regional browser codes for kk, ky, tg, and uz", () => {
+    const i18n = createI18n({
+      messages: {
+        kk: { wa_sub_term_month_one: "ай", wa_sub_term_month_many: "ай" },
+        ky: { wa_sub_term_month_one: "ай", wa_sub_term_month_many: "ай" },
+        tg: { wa_sub_term_month_one: "моҳ", wa_sub_term_month_many: "моҳ" },
+        uz: { wa_sub_term_month_one: "oy", wa_sub_term_month_many: "oy" },
+      },
+      supportedLanguages: ["ru", "en", "kk", "ky", "tg", "uz"],
+      getLang: () => "uz-Latn-UZ",
+    });
+
+    expect(i18n.normalizeLangCode("kk-KZ")).toBe("kk");
+    expect(i18n.normalizeLangCode("ky_KG")).toBe("ky");
+    expect(i18n.normalizeLangCode("tg-TJ")).toBe("tg");
+    expect(i18n.normalizeLangCode("uz-Latn-UZ")).toBe("uz");
+    expect(i18n.currentLang()).toBe("uz");
+    expect(i18n.termUnitLabel(3, "month")).toBe("oy");
+  });
 });

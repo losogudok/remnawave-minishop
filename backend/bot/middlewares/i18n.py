@@ -25,9 +25,13 @@ LANGUAGE_LABELS: dict[str, str] = {
     "de": "Deutsch",
     "es": "Español",
     "fr": "Français",
+    "kk": "Kazakh",
+    "ky": "Kyrgyz",
     "pt-br": "Português (BR)",
+    "tg": "Tajik",
     "tr": "Türkçe",
     "uk": "Ukrainian",
+    "uz": "Oʻzbekcha",
 }
 LANGUAGE_FLAGS: dict[str, str] = {
     "ru": "🇷🇺",
@@ -35,11 +39,16 @@ LANGUAGE_FLAGS: dict[str, str] = {
     "de": "🇩🇪",
     "es": "🇪🇸",
     "fr": "🇫🇷",
+    "kk": "🇰🇿",
+    "ky": "🇰🇬",
     "pt-br": "🇧🇷",
+    "tg": "🇹🇯",
     "tr": "🇹🇷",
     "uk": "🇺🇦",
+    "uz": "🇺🇿",
 }
 DEFAULT_LANGUAGE_ORDER = ("ru", "en")
+FULL_BASE_LANGUAGES = frozenset({"ru", "en"})
 LOCALE_KEY_ALIASES: dict[str, str] = {
     "admin_apply": "wa_apply",
     "admin_ads_col_status": "admin_status",
@@ -149,6 +158,60 @@ def normalize_locale_language_code(
 
 def _normalize_language_code(raw: object, valid_languages: set[str] | None = None) -> str:
     return normalize_locale_language_code(raw, valid_languages)
+
+
+def match_supported_language(raw_language: object, supported_languages: Iterable[object]) -> str:
+    if not raw_language:
+        return ""
+    supported = {
+        normalize_locale_language_code(lang, prefer_known_base=False)
+        for lang in supported_languages
+    }
+    supported.discard("")
+    if not supported:
+        return ""
+    language = normalize_locale_language_code(raw_language, prefer_known_base=False)
+    if not is_valid_locale_language_code(language):
+        return ""
+    if language in supported:
+        return language
+    base_language = language.split("-", 1)[0]
+    return base_language if base_language in supported else ""
+
+
+def parse_accept_language_header(header_value: object) -> list[str]:
+    raw_header = str(header_value or "").strip()
+    if not raw_header:
+        return []
+    weighted: list[tuple[float, int, str]] = []
+    for index, raw_entry in enumerate(raw_header.split(",")):
+        parts = [part.strip() for part in raw_entry.split(";") if part.strip()]
+        if not parts:
+            continue
+        tag = parts[0]
+        if not tag or tag == "*":
+            continue
+        weight = 1.0
+        valid_weight = True
+        for param in parts[1:]:
+            if "=" not in param:
+                continue
+            key, val = param.split("=", 1)
+            if key.strip().lower() == "q":
+                try:
+                    parsed = float(val.strip())
+                except ValueError:
+                    valid_weight = False
+                    break
+                if parsed < 0.0 or parsed > 1.0:
+                    valid_weight = False
+                    break
+                weight = parsed
+        if not valid_weight or weight <= 0.0:
+            continue
+        weighted.append((weight, index, tag))
+    weighted.sort(key=lambda item: (-item[0], item[1]))
+    return [tag for _, _, tag in weighted]
 
 
 def locale_language_label(code: object) -> str:
@@ -367,16 +430,24 @@ class JsonI18n:
         self._rebuild_effective_locales()
 
     def _rebuild_effective_locales(self) -> None:
+        fallback_order: list[str] = []
+        for candidate in ("ru", "en", self.default_lang):
+            if candidate in self.base_locales_data:
+                if candidate in fallback_order:
+                    fallback_order.remove(candidate)
+                fallback_order.append(candidate)
+        if not fallback_order and self.base_locales_data:
+            fallback_order = [next(iter(self.base_locales_data))]
+        fallback_base: dict[str, str] = {}
+        for fallback_lang in fallback_order:
+            fallback_base.update(self.base_locales_data[fallback_lang])
+
         effective: dict[str, dict[str, str]] = {}
         for lang, messages in self.base_locales_data.items():
-            merged = dict(messages)
+            merged = dict(fallback_base) if lang not in FULL_BASE_LANGUAGES else {}
+            merged.update(messages)
             merged.update(self.locale_overrides.get(lang, {}))
             effective[lang] = merged
-        fallback_base = (
-            self.base_locales_data.get(self.default_lang)
-            or self.base_locales_data.get("en")
-            or next(iter(self.base_locales_data.values()), {})
-        )
         for lang, messages in self.locale_overrides.items():
             if lang in effective:
                 continue
@@ -566,9 +637,14 @@ class JsonI18n:
 
         text = lang_data.get(lookup_key)
         if text is None:
-            if effective_lang_code != self.default_lang:
-                default_lang_data = self.locales_data.get(self.default_lang, {})
-                text = default_lang_data.get(lookup_key)
+            for fallback_lang in (self.default_lang, "en", "ru"):
+                if fallback_lang == effective_lang_code:
+                    continue
+                fallback_lang_data = self.locales_data.get(fallback_lang)
+                if fallback_lang_data is not None:
+                    text = fallback_lang_data.get(lookup_key)
+                    if text is not None:
+                        break
 
             if text is None:
                 logger.warning(
@@ -637,18 +713,19 @@ class I18nMiddleware(BaseMiddleware):
         if event_user:
             try:
                 user_db_model = await user_dal.get_user_by_telegram_id(session, event_user.id)
-                if (
-                    user_db_model
-                    and user_db_model.language_code
-                    and user_db_model.language_code in self.i18n.locales_data
-                ):
-                    current_language = user_db_model.language_code
+                db_lang = (
+                    match_supported_language(user_db_model.language_code, self.i18n.locales_data)
+                    if user_db_model and user_db_model.language_code
+                    else ""
+                )
+                if db_lang:
+                    current_language = db_lang
                 elif event_user.language_code:
-                    lang_prefix = event_user.language_code.split("-")[0].lower()
-                    if lang_prefix in self.i18n.locales_data:
-                        current_language = lang_prefix
-                    elif event_user.language_code.lower() in self.i18n.locales_data:
-                        current_language = event_user.language_code.lower()
+                    detected = match_supported_language(
+                        event_user.language_code, self.i18n.locales_data
+                    )
+                    if detected:
+                        current_language = detected
             except Exception as e_db_lang:
                 logger.exception(
                     "I18nMiddleware: Error fetching user lang from DB for %s: %s. Falling back.",
@@ -656,11 +733,11 @@ class I18nMiddleware(BaseMiddleware):
                     e_db_lang,
                 )
                 if event_user.language_code:
-                    lang_prefix = event_user.language_code.split("-")[0].lower()
-                    if lang_prefix in self.i18n.locales_data:
-                        current_language = lang_prefix
-                    elif event_user.language_code.lower() in self.i18n.locales_data:
-                        current_language = event_user.language_code.lower()
+                    detected = match_supported_language(
+                        event_user.language_code, self.i18n.locales_data
+                    )
+                    if detected:
+                        current_language = detected
 
         data["i18n_data"] = {"i18n_instance": self.i18n, "current_language": current_language}
         return await handler(event, data)
