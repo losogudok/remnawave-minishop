@@ -219,6 +219,7 @@ async def _security_headers_middleware(
 _EDGE_TOKEN_EXACT_PATHS = {
     "/open-app",
     "/payment-return",
+    "/delete-account",
     "/.well-known/assetlinks.json",
     "/manifest.webmanifest",
     "/sw.js",

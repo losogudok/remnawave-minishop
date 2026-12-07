@@ -271,3 +271,36 @@ class AccountDeleteRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(record.amount, 399.0)
         self.assertEqual(record.currency, "RUB")
         self.assertFalse(hasattr(record, "user_id"))
+
+    async def test_returns_409_when_extension_operation_is_in_progress(self) -> None:
+        session = FakeSession()
+        request = self._request(session)
+        user = SimpleNamespace(user_id=77, panel_user_uuid=None)
+
+        with (
+            patch.object(account_delete, "_require_user_id", return_value=77),
+            patch.object(
+                account_delete, "_enforce_webapp_rate_limit", AsyncMock(return_value=None)
+            ),
+            patch.object(account_delete, "is_admin", AsyncMock(return_value=False)),
+            patch.object(account_delete.user_dal, "get_user_by_id", AsyncMock(return_value=user)),
+            patch.object(
+                account_delete.user_dal,
+                "get_panel_user_uuids_for_user",
+                AsyncMock(return_value=[]),
+            ),
+            patch.object(
+                account_delete.user_dal,
+                "delete_user_and_relations",
+                AsyncMock(side_effect=ValueError("extension_operation_in_progress")),
+            ),
+        ):
+            response = await account_delete.account_delete_route(cast(web.Request, request))
+
+        self.assertEqual(response.status, 409)
+        self.assertEqual(
+            json.loads(response.text or "{}")["error"],
+            "extension_operation_in_progress",
+        )
+        self.assertTrue(session.rolled_back)
+        self.assertFalse(session.committed)

@@ -22,9 +22,11 @@ from ..models import (
     MessageLog,
     Payment,
     PlategaSubscription,
+    PromoCode,
     PromoCodeActivation,
     ProviderMandate,
     QrLoginRequest,
+    RollyPaySubscription,
     Subscription,
     SubscriptionNotification,
     SupportTicket,
@@ -253,8 +255,19 @@ async def delete_user_and_relations(session: AsyncSession, user_id: int) -> bool
     await session.execute(delete(WebPushSubscription).where(WebPushSubscription.user_id == user_id))
 
     await session.execute(delete(PlategaSubscription).where(PlategaSubscription.user_id == user_id))
+    await session.execute(
+        delete(RollyPaySubscription).where(
+            or_(
+                RollyPaySubscription.user_id == user_id,
+                RollyPaySubscription.anchor_payment_id.in_(payment_ids),
+            )
+        )
+    )
     await session.execute(delete(WataSubscription).where(WataSubscription.user_id == user_id))
     await session.execute(delete(ProviderMandate).where(ProviderMandate.user_id == user_id))
+    await session.execute(
+        update(PromoCode).where(PromoCode.user_id == user_id).values(user_id=None)
+    )
 
     from .extension_accounts_dal import delete_for_user as delete_extension_account
 

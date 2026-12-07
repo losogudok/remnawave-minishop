@@ -215,7 +215,17 @@ async def account_delete_route(request: web.Request) -> web.Response:
                     "Failed to delete VPN panel access; please try again.",
                 )
 
-        deleted = await user_dal.delete_user_and_relations(session, user_id)
+        try:
+            deleted = await user_dal.delete_user_and_relations(session, user_id)
+        except ValueError as exc:
+            if str(exc) == "extension_operation_in_progress":
+                await session.rollback()
+                return _json_error(
+                    409,
+                    "extension_operation_in_progress",
+                    "Another account operation is still in progress; please try again shortly.",
+                )
+            raise
         if not deleted:
             await session.rollback()
             return _json_error(404, "not_found", "Account not found")
