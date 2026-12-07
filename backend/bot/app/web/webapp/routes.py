@@ -19,6 +19,12 @@ from .account import (
     account_telegram_link_route,
     me_route,
 )
+from .account_delete import (
+    ACCOUNT_DELETE_API_PATH,
+    ACCOUNT_DELETE_PAGE_PATH,
+    account_delete_page_route,
+    account_delete_route,
+)
 from .account_merge import (
     account_telegram_merge_confirm_route,
     account_telegram_merge_request_route,
@@ -261,6 +267,7 @@ def setup_subscription_webapp_routes(app: web.Application) -> None:
     app.router.add_get("/trial", index_route)
     app.router.add_get("/open-app", app_deeplink_route)
     app.router.add_get(PAYMENT_RETURN_PATH, payment_return_route)
+    app.router.add_get(ACCOUNT_DELETE_PAGE_PATH, account_delete_page_route)
     app.router.add_get(ANDROID_ASSETLINKS_PATH, android_assetlinks_route)
     app.router.add_get(
         r"/s/{share_token:[a-f0-9]{32}}", subscription_gateway_route, allow_head=False
@@ -442,6 +449,7 @@ def setup_subscription_webapp_routes(app: web.Application) -> None:
     app.router.add_post("/api/account/merge/request", account_merge_request_route)
     app.router.add_post("/api/account/merge/confirm", account_merge_confirm_route)
     app.router.add_post("/api/account/merge/cancel", account_merge_cancel_route)
+    app.router.add_post(ACCOUNT_DELETE_API_PATH, account_delete_route)
     app.router.add_post(
         "/api/account/telegram/notifications/probe",
         account_telegram_notifications_probe_route,

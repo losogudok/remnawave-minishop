@@ -6,11 +6,14 @@ from sqlalchemy import String, and_, case, cast, delete, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
+from ..app_push_models import AppPushDelivery, AppPushDevice
+from ..fiscal_archive_models import DeletedPaymentFiscalRecord
 from ..models import (
     AccountAlias,
     AccountRole,
     AccountRoleEvent,
     AdAttribution,
+    AutoRenewCycle,
     EmailVerificationCode,
     FlexibleTrafficLimit,
     HwidDevicePurchase,
@@ -18,7 +21,9 @@ from ..models import (
     LegacyReferralCode,
     MessageLog,
     Payment,
+    PlategaSubscription,
     PromoCodeActivation,
+    ProviderMandate,
     QrLoginRequest,
     Subscription,
     SubscriptionNotification,
@@ -34,9 +39,11 @@ from ..models import (
     UserPasskeyCredential,
     UserPaymentMethod,
     UserTelegramAvatar,
+    WataSubscription,
     WebAuthnChallenge,
 )
 from ..partner_models import PartnerApplication, PartnerClient, PartnerProfile
+from ..web_push_models import WebPushDelivery, WebPushSubscription
 from .user_reads_dal import get_user_by_id
 
 
@@ -240,10 +247,80 @@ async def delete_user_and_relations(session: AsyncSession, user_id: int) -> bool
             )
         )
     )
+    await session.execute(delete(AppPushDelivery).where(AppPushDelivery.user_id == user_id))
+    await session.execute(delete(AppPushDevice).where(AppPushDevice.user_id == user_id))
+    await session.execute(delete(WebPushDelivery).where(WebPushDelivery.user_id == user_id))
+    await session.execute(delete(WebPushSubscription).where(WebPushSubscription.user_id == user_id))
+
+    await session.execute(delete(PlategaSubscription).where(PlategaSubscription.user_id == user_id))
+    await session.execute(delete(WataSubscription).where(WataSubscription.user_id == user_id))
+    await session.execute(delete(ProviderMandate).where(ProviderMandate.user_id == user_id))
+
     from .extension_accounts_dal import delete_for_user as delete_extension_account
 
     await delete_extension_account(session, user_id)
+
+    # Archive anonymized fiscal/accounting fields for succeeded payments (54-FZ)
+    # before deleting user-linked Payment rows.
+    fiscal_rows = (
+        (
+            await session.execute(
+                select(Payment).where(
+                    Payment.user_id == user_id,
+                    Payment.status == "succeeded",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for payment in fiscal_rows:
+        payment_id_raw = getattr(payment, "payment_id", None)
+        amount_raw = getattr(payment, "amount", None)
+        if payment_id_raw is None or amount_raw is None or float(amount_raw) <= 0:
+            continue
+        existing = (
+            await session.execute(
+                select(DeletedPaymentFiscalRecord.id).where(
+                    DeletedPaymentFiscalRecord.original_payment_id == int(payment_id_raw)
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            continue
+        session.add(
+            DeletedPaymentFiscalRecord(
+                original_payment_id=int(payment_id_raw),
+                provider=str(getattr(payment, "provider", "") or "unknown")[:64],
+                provider_payment_id=(
+                    str(getattr(payment, "provider_payment_id", None))[:255]
+                    if getattr(payment, "provider_payment_id", None)
+                    else None
+                ),
+                provider_method=(
+                    str(getattr(payment, "provider_method", None))[:48]
+                    if getattr(payment, "provider_method", None)
+                    else None
+                ),
+                amount=float(amount_raw),
+                currency=str(getattr(payment, "currency", "") or "RUB")[:16],
+                status=str(getattr(payment, "status", "") or "succeeded")[:32],
+                sale_mode=(
+                    str(getattr(payment, "sale_mode", None))[:64]
+                    if getattr(payment, "sale_mode", None)
+                    else None
+                ),
+                tariff_key=(
+                    str(getattr(payment, "tariff_key", None))[:128]
+                    if getattr(payment, "tariff_key", None)
+                    else None
+                ),
+                payment_created_at=getattr(payment, "created_at", None),
+            )
+        )
+
     await session.execute(delete(Payment).where(Payment.user_id == user_id))
+    await session.execute(delete(AutoRenewCycle).where(AutoRenewCycle.user_id == user_id))
     await session.execute(delete(Subscription).where(Subscription.user_id == user_id))
 
     await session.delete(user)

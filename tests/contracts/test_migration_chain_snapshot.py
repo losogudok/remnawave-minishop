@@ -138,6 +138,7 @@ EXPECTED_CORE_MIGRATION_IDS = [
     "0116_grant_balance_renewal",
     "0117_split_push_notification_preferences",
     "0118_broadcast_mobile_push_platform",
+    "0119_fiscal_payment_archive",
 ]
 
 

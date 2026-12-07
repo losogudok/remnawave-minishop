@@ -137,4 +137,7 @@ ACCOUNT_ROUTE_CONTRACTS: dict[str, RouteContract] = {
         request_model=WebAppTelegramMergePayload,
         response_schema=AUTH_RESPONSE_SCHEMA,
     ),
+    "account_delete_route": user_contract(
+        response_schema=ok_envelope_with({"deleted": BOOLEAN_SCHEMA}),
+    ),
 }

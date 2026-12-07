@@ -880,6 +880,7 @@ from db import balance_models as balance_models  # noqa: E402
 from db import broadcast_models as broadcast_models  # noqa: E402
 from db import device_models as device_models  # noqa: E402
 from db import extension_models as extension_models  # noqa: E402
+from db import fiscal_archive_models as fiscal_archive_models  # noqa: E402
 from db import gift_models as gift_models  # noqa: E402
 from db import guide_media_models as guide_media_models  # noqa: E402
 from db import legacy_import_models as legacy_import_models  # noqa: E402
@@ -922,3 +923,4 @@ SubscriptionLifecycleNotification = (
 UserBalanceLedgerEntry = balance_models.UserBalanceLedgerEntry
 WataSubscription = wata_models.WataSubscription
 ProviderMandate = provider_mandate_models.ProviderMandate
+DeletedPaymentFiscalRecord = fiscal_archive_models.DeletedPaymentFiscalRecord

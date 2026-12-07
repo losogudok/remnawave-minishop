@@ -21,6 +21,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/account/delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Account Delete */
+    post: operations["post_account_delete_route"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/account/email/change/confirm": {
     parameters: {
       query?: never;
@@ -6310,12 +6327,15 @@ export interface components {
      * AdminBroadcastButtonBody
      * @description One inline button attached to a broadcast.
      *
-     *     ``kind`` selects how the button URL is produced:
+     *     ``kind`` selects how the button target is produced:
      *     - ``url`` — explicit ``url`` field;
      *     - ``promo_bot`` — deep link into the bot applying ``promo_code``;
      *     - ``promo_webapp`` — link into the Mini App checkout with ``promo_code``;
      *     - ``webapp_section`` — link that opens the Mini App screen named by
-     *       ``section`` (invite, support, devices, …).
+     *       ``section`` (invite, support, devices, …);
+     *     - ``giveaway_join`` — Telegram inline callback button ``giveaway:join`` that
+     *       registers giveaway participation in one tap (with Mini App/bot fallback URL
+     *       for email).
      */
     AdminBroadcastButtonBody: {
       /** App */
@@ -15284,6 +15304,30 @@ export interface operations {
         };
         content: {
           "image/jpeg": string;
+        };
+      };
+    };
+  };
+  post_account_delete_route: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description JSON response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            deleted: boolean;
+            /** @constant */
+            ok: true;
+          };
         };
       };
     };

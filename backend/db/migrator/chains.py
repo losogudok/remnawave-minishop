@@ -56,6 +56,9 @@ from .chain_0117_split_push_notification_preferences import (
 from .chain_0118_broadcast_mobile_push_platform import (
     CHAIN_0118_BROADCAST_MOBILE_PUSH_PLATFORM,
 )
+from .chain_0119_fiscal_payment_archive import (
+    CHAIN_0119_FISCAL_PAYMENT_ARCHIVE,
+)
 from .engine import Migration
 
 MIGRATIONS: list[Migration] = [
@@ -107,4 +110,5 @@ MIGRATIONS: list[Migration] = [
     *CHAIN_0116_GRANT_BALANCE_RENEWAL,
     *CHAIN_0117_SPLIT_PUSH_NOTIFICATION_PREFERENCES,
     *CHAIN_0118_BROADCAST_MOBILE_PUSH_PLATFORM,
+    *CHAIN_0119_FISCAL_PAYMENT_ARCHIVE,
 ]
