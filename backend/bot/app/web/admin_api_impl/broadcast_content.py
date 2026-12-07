@@ -19,6 +19,7 @@ from bot.services.broadcast_channels import (
     normalize_broadcast_channels,
 )
 from bot.services.message_composition import (
+    BUTTON_KIND_GIVEAWAY_JOIN,
     BUTTON_KIND_PROMO_BOT,
     BUTTON_KIND_PROMO_WEBAPP,
     BUTTON_KIND_URL,
@@ -51,6 +52,7 @@ from .schemas import AdminBroadcastButtonBody
 
 __all__ = [
     "BROADCAST_BUTTON_KINDS",
+    "BUTTON_KIND_GIVEAWAY_JOIN",
     "BUTTON_KIND_PROMO_BOT",
     "BUTTON_KIND_PROMO_WEBAPP",
     "BUTTON_KIND_URL",

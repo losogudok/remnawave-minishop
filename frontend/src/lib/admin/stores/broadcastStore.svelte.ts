@@ -877,7 +877,7 @@ export function createBroadcastStore({ api, onToast, at }: BroadcastStoreOptions
         i === index ? { ...button, ...fields } : button
       ),
     }));
-    if (fields.kind && fields.kind !== "url") {
+    if (fields.kind === "promo_bot" || fields.kind === "promo_webapp") {
       void loadPromoOptions();
     }
   }

@@ -254,10 +254,17 @@
   }
 
   function buttonLabel(button: BroadcastHistoryItem["buttons"][number]): string {
-    return button.label || Object.values(button.labels)[0] || button.kind;
+    return (
+      button.label ||
+      Object.values(button.labels)[0] ||
+      (button.kind === "giveaway_join"
+        ? at("broadcast_button_kind_giveaway_join", {}, "Giveaway — join")
+        : button.kind)
+    );
   }
 
   function buttonTarget(button: BroadcastHistoryItem["buttons"][number]): string {
+    if (button.kind === "giveaway_join") return "giveaway:join";
     return button.url || button.promoCode || button.section || "—";
   }
 

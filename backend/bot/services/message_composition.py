@@ -38,12 +38,15 @@ BUTTON_KIND_WEBAPP = "webapp"
 BUTTON_KIND_PROMO_BOT = "promo_bot"
 BUTTON_KIND_PROMO_WEBAPP = "promo_webapp"
 BUTTON_KIND_WEBAPP_SECTION = "webapp_section"
+BUTTON_KIND_GIVEAWAY_JOIN = "giveaway_join"
+GIVEAWAY_JOIN_CALLBACK_DATA = "giveaway:join"
 MESSAGE_BUTTON_KINDS = (
     BUTTON_KIND_URL,
     BUTTON_KIND_WEBAPP,
     BUTTON_KIND_PROMO_BOT,
     BUTTON_KIND_PROMO_WEBAPP,
     BUTTON_KIND_WEBAPP_SECTION,
+    BUTTON_KIND_GIVEAWAY_JOIN,
 )
 # Mini App screens an authored button may point at. "plans" opens checkout
 # with plan and period selection. The admin panel is deliberately absent:
@@ -77,6 +80,7 @@ _KIND_LABEL_KEYS = {
     BUTTON_KIND_PROMO_WEBAPP: f"{BUTTON_LABEL_KEY_PREFIX}promo",
     BUTTON_KIND_WEBAPP: f"{BUTTON_LABEL_KEY_PREFIX}open",
     BUTTON_KIND_URL: f"{BUTTON_LABEL_KEY_PREFIX}open",
+    BUTTON_KIND_GIVEAWAY_JOIN: f"{BUTTON_LABEL_KEY_PREFIX}giveaway_join",
 }
 # Every prepared caption a button may resolve to. Exposed so the admin UI can
 # offer them without restating the list, and so a test can assert each one is
@@ -227,6 +231,7 @@ class MessageButton:
     promo_code: str = ""
     section: str = ""
     telegram_web_app_url: str | None = None
+    telegram_callback_data: str | None = None
     icon_custom_emoji_id: str | None = None
     icon_emoji: str = ""
     platform: str = ""
@@ -349,6 +354,19 @@ def _resolve_button(
     if button.kind == BUTTON_KIND_WEBAPP_SECTION:
         return _resolve_section_button(
             button, label=label, mini_app_url=mini_app_url, bot_username=bot_username
+        )
+
+    if button.kind == BUTTON_KIND_GIVEAWAY_JOIN:
+        fallback_url = ""
+        if mini_app_url and (home_link := mini_app_section_link(mini_app_url, "home")):
+            fallback_url = home_link
+        elif username := _clean_bot_username(bot_username):
+            fallback_url = f"https://t.me/{quote(username, safe='')}"
+        return MessageButton(
+            label=label,
+            url=fallback_url,
+            kind=button.kind,
+            telegram_callback_data=GIVEAWAY_JOIN_CALLBACK_DATA,
         )
 
     code = button.promo_code
@@ -525,6 +543,12 @@ def _telegram_button(button: MessageButton) -> InlineKeyboardButton:
         if button.icon_custom_emoji_id
         else unicode_button_label(button.label, None, button.icon_emoji)
     )
+    if button.telegram_callback_data:
+        return InlineKeyboardButton(
+            text=text,
+            callback_data=button.telegram_callback_data,
+            icon_custom_emoji_id=button.icon_custom_emoji_id,
+        )
     if button.telegram_web_app_url:
         return InlineKeyboardButton(
             text=text,
@@ -551,4 +575,5 @@ def email_links_for_buttons(buttons: list[MessageButton]) -> list[tuple[str, str
             button.url,
         )
         for button in buttons
+        if button.url
     ]

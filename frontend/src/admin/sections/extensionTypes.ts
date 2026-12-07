@@ -13,7 +13,7 @@ interface FeatureBoundDescriptor {
 
 /** Neutral message buttons accepted by the selected support ticket's composer. */
 export interface AdminSupportReplyButton {
-  kind: "url" | "promo_bot" | "promo_webapp" | "webapp_section";
+  kind: "url" | "promo_bot" | "promo_webapp" | "webapp_section" | "giveaway_join";
   label: string;
   labels?: Record<string, string>;
   url: string;

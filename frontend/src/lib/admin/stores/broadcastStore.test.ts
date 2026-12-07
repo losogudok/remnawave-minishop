@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { buttonDraftValid } from "./broadcastDraft";
 import { buttonsForPayload, createBroadcastStore } from "./broadcastStore.svelte";
 import { channelStatsRows, historyItemFromWire } from "./broadcastHistory";
 import { broadcastPlatformLabel } from "../broadcastPlatformLabel";
@@ -126,6 +127,33 @@ describe("broadcastStore", () => {
       icon_custom_emoji_id: null,
       icon_emoji: "",
     });
+  });
+
+  it("supports giveaway_join buttons without a target or promo fetch", () => {
+    const api = vi.fn();
+    const store = makeStore(api);
+    store.addButton();
+    store.updateButton(0, {
+      kind: "giveaway_join",
+      label: "Участвую",
+      url: "https://ignored.example",
+      promoCode: "IGNORED",
+      section: "home",
+    });
+    expect(api).not.toHaveBeenCalled();
+    expect(buttonDraftValid(store.broadcastButtons[0])).toBe(true);
+    expect(buttonsForPayload(store.broadcastButtons)).toEqual([
+      {
+        kind: "giveaway_join",
+        label: "Участвую",
+        labels: {},
+        url: "",
+        promo_code: "",
+        section: "",
+        icon_custom_emoji_id: null,
+        icon_emoji: "",
+      },
+    ]);
   });
 
   it("preserves exact history icon IDs for replay and never converts numeric IDs", () => {

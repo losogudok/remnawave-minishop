@@ -4,7 +4,8 @@ import type { GetResponse } from "../../webapp/publicApi";
 
 type TranslateFn = (key: string, params?: Record<string, unknown>, fallback?: string) => string;
 
-export type BroadcastButtonKind = "url" | "promo_bot" | "promo_webapp" | "webapp_section";
+export type BroadcastButtonKind =
+  "url" | "promo_bot" | "promo_webapp" | "webapp_section" | "giveaway_join";
 export type BroadcastButtonDraft = {
   id: number;
   kind: BroadcastButtonKind;
@@ -36,6 +37,7 @@ export function buttonDraftValid(button: BroadcastButtonDraft): boolean {
     return normalizeMessageButtonLink(button.url) !== null;
   }
   if (button.kind === "webapp_section") return Boolean(button.section.trim());
+  if (button.kind === "giveaway_join") return true;
   return /^[A-Za-z0-9_-]{1,58}$/.test(button.promoCode.trim());
 }
 
@@ -60,7 +62,7 @@ export function buttonsForPayload(buttons: BroadcastButtonDraft[]) {
     labels: localizedForPayload(button.labels),
     url: button.kind === "url" ? normalizeMessageButtonLink(button.url) || button.url.trim() : "",
     promo_code:
-      button.kind === "url" || button.kind === "webapp_section" ? "" : button.promoCode.trim(),
+      button.kind === "promo_bot" || button.kind === "promo_webapp" ? button.promoCode.trim() : "",
     section: button.kind === "webapp_section" ? button.section.trim() : "",
     ...(button.kind === "webapp_section" && button.section.trim() === "install"
       ? {

@@ -129,6 +129,10 @@
       value: "webapp_section",
       label: at("broadcast_button_kind_webapp_section", {}, "Web app screen"),
     },
+    {
+      value: "giveaway_join",
+      label: at("broadcast_button_kind_giveaway_join", {}, "Giveaway — join"),
+    },
     ...extraKinds,
   ]);
   // Screens a customer-facing button may open; the admin panel is not one.

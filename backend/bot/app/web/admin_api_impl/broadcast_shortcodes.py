@@ -189,6 +189,8 @@ async def admin_broadcast_preview_route(request: web.Request) -> web.Response:
                 personalized_buttons,
                 settings=settings,
                 bot_username=bot_username,
+                language=lang,
+                i18n=i18n,
             )
         except BroadcastValidationError as exc:
             return _error(400, exc.code, exc.detail)

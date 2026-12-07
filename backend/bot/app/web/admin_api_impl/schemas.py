@@ -397,12 +397,15 @@ class AdminBackupRestoreBody(HttpBodyModel):
 class AdminBroadcastButtonBody(HttpBodyModel):
     """One inline button attached to a broadcast.
 
-    ``kind`` selects how the button URL is produced:
+    ``kind`` selects how the button target is produced:
     - ``url`` — explicit ``url`` field;
     - ``promo_bot`` — deep link into the bot applying ``promo_code``;
     - ``promo_webapp`` — link into the Mini App checkout with ``promo_code``;
     - ``webapp_section`` — link that opens the Mini App screen named by
-      ``section`` (invite, support, devices, …).
+      ``section`` (invite, support, devices, …);
+    - ``giveaway_join`` — Telegram inline callback button ``giveaway:join`` that
+      registers giveaway participation in one tap (with Mini App/bot fallback URL
+      for email).
     """
 
     kind: str = "url"

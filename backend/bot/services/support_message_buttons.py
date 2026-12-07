@@ -27,6 +27,7 @@ from bot.services.message_composition import (
 MAX_SUPPORT_MESSAGE_BUTTONS = MAX_MESSAGE_BUTTONS
 _MAX_STORED_LABEL = 64
 _MAX_STORED_URL = 2048
+_MAX_STORED_CALLBACK_DATA = 64
 
 
 class SupportButtonPayload(TypedDict):
@@ -54,6 +55,7 @@ def encode_support_buttons(buttons: Sequence[MessageButton]) -> str | None:
             "platform": button.platform,
             "app": button.app,
             "web_app_url": str(button.telegram_web_app_url or "")[:_MAX_STORED_URL],
+            "callback_data": str(button.telegram_callback_data or "")[:_MAX_STORED_CALLBACK_DATA],
             "icon_custom_emoji_id": button.icon_custom_emoji_id,
             "icon_emoji": button.icon_emoji,
         }
@@ -84,7 +86,8 @@ def decode_support_buttons(raw: object) -> list[MessageButton]:
         label = str(item.get("label") or "").strip()[:_MAX_STORED_LABEL]
         url = str(item.get("url") or "").strip()[:_MAX_STORED_URL]
         kind = str(item.get("kind") or "").strip()
-        if not label or not url or kind not in MESSAGE_BUTTON_KINDS:
+        callback_data = str(item.get("callback_data") or "").strip()[:_MAX_STORED_CALLBACK_DATA]
+        if not label or (not url and not callback_data) or kind not in MESSAGE_BUTTON_KINDS:
             continue
         web_app_url = str(item.get("web_app_url") or "").strip()[:_MAX_STORED_URL]
         try:
@@ -103,6 +106,7 @@ def decode_support_buttons(raw: object) -> list[MessageButton]:
                 platform=str(item.get("platform") or "").strip(),
                 app=str(item.get("app") or "").strip(),
                 telegram_web_app_url=web_app_url or None,
+                telegram_callback_data=callback_data or None,
                 icon_custom_emoji_id=identifier,
                 icon_emoji=emoji,
             )

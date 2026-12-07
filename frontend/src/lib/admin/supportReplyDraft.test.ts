@@ -79,5 +79,17 @@ describe("support reply button insertion", () => {
     expect(supportReplyButtonsFromDescriptors([{ ...link, url: "@example_bot" }])?.[0].url).toBe(
       "https://t.me/example_bot"
     );
+    expect(
+      supportReplyButtonsFromDescriptors([
+        { ...link, kind: "giveaway_join", url: "", promo_code: "", section: "" },
+      ])
+    ).toEqual([
+      expect.objectContaining({
+        kind: "giveaway_join",
+        url: "",
+        promoCode: "",
+        section: "",
+      }),
+    ]);
   });
 });

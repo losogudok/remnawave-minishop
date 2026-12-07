@@ -157,6 +157,67 @@ class MiniAppSectionButtonTests(unittest.TestCase):
         self.assertEqual(button.telegram_web_app_url, button.url)
         self.assertEqual(button.section, "notifications")
 
+    def test_giveaway_join_button_renders_telegram_callback_and_email_fallbacks(self) -> None:
+        [button] = _resolve(
+            MessageButtonInput(
+                kind="giveaway_join",
+                label="Join giveaway",
+                icon_custom_emoji_id="5368651601797984900",
+                icon_emoji="🎁",
+            )
+        )
+
+        self.assertEqual(button.telegram_callback_data, "giveaway:join")
+        self.assertIsNone(button.telegram_web_app_url)
+        self.assertEqual(button.url, f"{MINI_APP_HTTPS}?startapp=home")
+
+        markup = telegram_markup_for_buttons([button])
+        assert markup is not None
+        native = markup.inline_keyboard[0][0]
+        self.assertEqual(native.callback_data, "giveaway:join")
+        self.assertIsNone(native.url)
+        self.assertIsNone(native.web_app)
+        self.assertEqual(native.icon_custom_emoji_id, "5368651601797984900")
+        self.assertEqual(native.text, "Join giveaway")
+        self.assertEqual(len(email_links_for_buttons([button])), 1)
+
+        [bot_only] = resolve_message_buttons(
+            [cast(Any, MessageButtonInput(kind="giveaway_join", label="Join"))],
+            mini_app_url=None,
+            bot_username="shop_bot",
+        )
+        self.assertEqual(bot_only.telegram_callback_data, "giveaway:join")
+        self.assertEqual(bot_only.url, "https://t.me/shop_bot")
+
+        [telegram_only] = resolve_message_buttons(
+            [cast(Any, MessageButtonInput(kind="giveaway_join", label="Join"))],
+            mini_app_url=None,
+            bot_username=None,
+        )
+        self.assertEqual(telegram_only.telegram_callback_data, "giveaway:join")
+        self.assertEqual(telegram_only.url, "")
+        self.assertEqual(email_links_for_buttons([telegram_only]), [])
+
+    def test_support_buttons_round_trip_preserves_giveaway_callback_data(self) -> None:
+        from bot.services.support_message_buttons import (
+            decode_support_buttons,
+            encode_support_buttons,
+        )
+
+        [button] = resolve_message_buttons(
+            [cast(Any, MessageButtonInput(kind="giveaway_join", label="Join"))],
+            mini_app_url=None,
+            bot_username=None,
+        )
+        encoded = encode_support_buttons([button])
+        assert encoded is not None
+        [decoded] = decode_support_buttons(encoded)
+        self.assertEqual(decoded.kind, "giveaway_join")
+        self.assertEqual(decoded.telegram_callback_data, "giveaway:join")
+        markup = telegram_markup_for_buttons([decoded])
+        assert markup is not None
+        self.assertEqual(markup.inline_keyboard[0][0].callback_data, "giveaway:join")
+
     def test_unknown_and_admin_sections_are_rejected(self) -> None:
         for section in ("", "tariffs", "admin", "Admin"):
             with self.subTest(section=section), self.assertRaises(MessageValidationError):
@@ -618,6 +679,26 @@ class MessageButtonLanguageTests(unittest.TestCase):
             for key in MESSAGE_BUTTON_LABEL_KEYS:
                 with self.subTest(language=language, key=key):
                     self.assertTrue(str(data.get(key, "")).strip())
+
+    def test_giveaway_join_button_uses_prepared_localized_caption(self) -> None:
+        locales = {
+            "ru": {"message_button_giveaway_join": "Участвую в розыгрыше"},
+            "en": {"message_button_giveaway_join": "Join giveaway"},
+        }
+        for language, expected in (
+            ("ru", "Участвую в розыгрыше"),
+            ("en", "Join giveaway"),
+        ):
+            with self.subTest(language=language):
+                [resolved] = resolve_message_buttons(
+                    [cast(Any, MessageButtonInput(kind="giveaway_join"))],
+                    mini_app_url=MINI_APP_HTTPS,
+                    bot_username="shop_bot",
+                    language=language,
+                    translate=lambda lang, key: locales.get(str(lang or "en"), {}).get(key, ""),
+                )
+                self.assertEqual(resolved.label, expected)
+                self.assertEqual(resolved.telegram_callback_data, "giveaway:join")
 
 
 class LocalizedTextTests(unittest.TestCase):
