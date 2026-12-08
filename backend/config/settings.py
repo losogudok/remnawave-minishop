@@ -92,6 +92,13 @@ class Settings(
     DB_POOL_RECYCLE_SECONDS: int = Field(default=1800)
 
     REDIS_URL: str | None = Field(default=None)
+    APP_TIMEZONE: str = Field(
+        default="Europe/Moscow",
+        description=(
+            "IANA timezone used by admin date/time pickers, scheduled broadcasts, "
+            "and naive timestamp settings (for example Europe/Moscow, UTC, Europe/Berlin)."
+        ),
+    )
     ADVERTISING_ENABLED: bool = Field(default=True)
     MAINTENANCE_MODE_ENABLED: bool = Field(default=False)
     MAINTENANCE_MODE_AUTO_ENABLED: bool = Field(default=False)

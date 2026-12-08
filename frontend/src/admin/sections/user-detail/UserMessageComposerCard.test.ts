@@ -9,6 +9,7 @@ vi.mock("$lib/admin/context", () => ({
   getBroadcastStore: () => context.store,
   getAdminApi: () => vi.fn(),
   getAdminApiBlob: () => vi.fn(),
+  getAdminTimeZone: () => "Europe/Moscow",
 }));
 
 const at = (key: string, _params?: Record<string, unknown>, fallback?: string) => fallback || key;

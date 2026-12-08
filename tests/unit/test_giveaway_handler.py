@@ -703,12 +703,24 @@ def test_worker_runtime_settings_refresh_includes_giveaway_keys() -> None:
     naive_start, _ = parse_giveaway_window(_settings(GIVEAWAY_STARTS_AT="2026-05-01T12:30"))
     assert naive_start == datetime(2026, 5, 1, 9, 30, tzinfo=UTC)
 
+    berlin_start, _ = parse_giveaway_window(
+        _settings(APP_TIMEZONE="Europe/Berlin", GIVEAWAY_STARTS_AT="2026-05-01T12:30")
+    )
+    assert berlin_start == datetime(2026, 5, 1, 10, 30, tzinfo=UTC)
+
     start_field = get_field_by_key("GIVEAWAY_STARTS_AT")
     assert start_field is not None
     assert start_field.type == "datetime"
     assert coerce_value(start_field, "2026-05-01T12:30") == "2026-05-01T12:30:00+03:00"
     assert coerce_value(start_field, "2026-05-01T09:30:00Z") == "2026-05-01T12:30:00+03:00"
     assert coerce_value(start_field, "") == ""
+
+    from zoneinfo import ZoneInfo
+
+    assert (
+        coerce_value(start_field, "2026-05-01T12:30", tz=ZoneInfo("Europe/Berlin"))
+        == "2026-05-01T12:30:00+02:00"
+    )
 
     async def run() -> None:
         cfg = _settings()

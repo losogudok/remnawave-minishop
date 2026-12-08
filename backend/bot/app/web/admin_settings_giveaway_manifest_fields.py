@@ -53,9 +53,9 @@ GIVEAWAY_SETTINGS_FIELDS: list[SettingField] = [
         "GIVEAWAY_STARTS_AT",
         "datetime",
         "general",
-        "Giveaway start (MSK, UTC+3)",
+        "Giveaway start",
         (
-            "Start date and time in Moscow time (UTC+3) for counting qualifying "
+            "Start date and time (in the server APP_TIMEZONE) for counting qualifying "
             "payments and invited friends."
         ),
         placeholder="2026-05-01T00:00:00+03:00",
@@ -67,9 +67,9 @@ GIVEAWAY_SETTINGS_FIELDS: list[SettingField] = [
         "GIVEAWAY_ENDS_AT",
         "datetime",
         "general",
-        "Giveaway end (MSK, UTC+3)",
+        "Giveaway end",
         (
-            "End date and time in Moscow time (UTC+3) for counting qualifying "
+            "End date and time (in the server APP_TIMEZONE) for counting qualifying "
             "payments and invited friends."
         ),
         placeholder="2026-05-15T23:59:00+03:00",

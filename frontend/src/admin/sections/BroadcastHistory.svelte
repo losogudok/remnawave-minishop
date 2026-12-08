@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { TableHandler } from "@vincjo/datatables";
-  import { getBroadcastStore } from "$lib/admin/context";
+  import { getAdminTimeZone, getBroadcastStore } from "$lib/admin/context";
   import { broadcastPlatformLabel } from "$lib/admin/broadcastPlatformLabel";
   import type { BroadcastHistoryItem } from "$lib/admin/stores/broadcastHistory";
   import {
@@ -10,6 +10,14 @@
     channelStatsRows,
   } from "$lib/admin/stores/broadcastHistory";
   import { sortAdminRows, type AdminSortColumn } from "$lib/admin/tableSort.js";
+  import {
+    formatDateTimeInZone,
+    formatTimeZoneBadge,
+    parseZoneDateTimeMs,
+    toZoneDateInputValue,
+    zoneDateInputFromTimestamp,
+    zoneNowDateInputValue,
+  } from "$lib/admin/appTimeZone";
   import { DateInput } from "$components/ui/index.js";
   import { CalendarDays, CircleQuestionMark, Trash2 } from "$components/ui/icons.js";
   import {
@@ -30,6 +38,7 @@
 
   let { at, currentLang = "en" }: { at: TranslateFn; currentLang?: string } = $props();
   const broadcastStore = getBroadcastStore();
+  const appTimeZone = getAdminTimeZone();
   const HISTORY_PAGE_SIZE = 10;
   const ACTIVE_STATUSES = new Set(["scheduled", "queued", "running"]);
   const historyTable = new TableHandler<BroadcastHistoryItem>([], {
@@ -53,7 +62,9 @@
   const failuresBroadcast = $derived(
     history.find((item) => item.broadcastId === failuresBroadcastId) || null
   );
-  const minimumScheduledAt = $derived(datetimeLocalFromTimestamp(nextMinute(scheduleNow)));
+  const minimumScheduledAt = $derived(
+    zoneDateInputFromTimestamp(nextMinute(scheduleNow), appTimeZone)
+  );
   const historySortColumns = [
     {
       asc: "id_asc",
@@ -178,21 +189,7 @@
   }
 
   function formatDate(value: string | null): string {
-    if (!value) return "—";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString(currentLang);
-  }
-
-  function datetimeLocalValue(value: string): string {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "";
-    return datetimeLocalFromTimestamp(date.getTime());
-  }
-
-  function datetimeLocalFromTimestamp(timestamp: number): string {
-    const date = new Date(timestamp);
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-    return local.toISOString().slice(0, 16);
+    return formatDateTimeInZone(value, appTimeZone, currentLang);
   }
 
   function nextMinute(timestamp: number): number {
@@ -200,14 +197,14 @@
   }
 
   function scheduleDraftInvalid(value: string): boolean {
-    const date = new Date(value);
-    return !value || Number.isNaN(date.getTime()) || date.getTime() <= scheduleNow;
+    const scheduledMs = parseZoneDateTimeMs(value, appTimeZone);
+    return !value || Number.isNaN(scheduledMs) || scheduledMs <= scheduleNow;
   }
 
   function editSchedule(item: BroadcastHistoryItem): void {
     scheduleDrafts = {
       ...scheduleDrafts,
-      [item.broadcastId]: datetimeLocalValue(item.scheduledAt),
+      [item.broadcastId]: toZoneDateInputValue(item.scheduledAt, appTimeZone),
     };
   }
 
@@ -612,12 +609,14 @@
             withTime
             value={scheduleDrafts[selectedBroadcast.broadcastId]}
             min={minimumScheduledAt}
+            placeholderValue={zoneNowDateInputValue(appTimeZone, scheduleNow)}
             ariaLabel={at("broadcast_scheduled_at", {}, "Scheduled")}
             invalid={scheduleDraftInvalid(scheduleDrafts[selectedBroadcast.broadcastId])}
             locale={at("calendar_locale", {}, "en")}
             clearLabel={at("clear_date", {}, "Clear date")}
             onValueChange={(value) => (scheduleDrafts[selectedBroadcast.broadcastId] = value)}
           />
+          <AdminBadge variant="muted">{formatTimeZoneBadge(appTimeZone, scheduleNow)}</AdminBadge>
           <AdminButton
             size="sm"
             variant="primary"

@@ -15,11 +15,12 @@ function makeSessionStorage(initial: Record<string, string> = {}) {
   };
 }
 
-function makeStore(api = vi.fn()) {
+function makeStore(api = vi.fn(), timeZone = "Europe/Moscow") {
   return createBroadcastStore({
     api,
     onToast: vi.fn(),
     at: (_key: string, _params?: Record<string, unknown>, fallback?: string) => fallback || _key,
+    timeZone,
   });
 }
 
@@ -542,7 +543,7 @@ describe("broadcastStore", () => {
     expect(JSON.parse(api.mock.calls[0][1].body)).toMatchObject({
       target: "user:42",
       channels: ["telegram", "email"],
-      scheduled_at: new Date(scheduledAt).toISOString(),
+      scheduled_at: "2099-05-20T11:30:00.000Z",
     });
   });
 
@@ -853,7 +854,7 @@ describe("broadcastStore", () => {
     await store.runBroadcast();
 
     const payload = JSON.parse(api.mock.calls[0][1].body);
-    expect(new Date(payload.scheduled_at).getTime()).toBe(new Date("2031-05-20T14:30").getTime());
+    expect(payload.scheduled_at).toBe("2031-05-20T11:30:00.000Z");
     expect(store.broadcastHistory[0]?.status).toBe("scheduled");
     expect(store.broadcastScheduleEnabled).toBe(false);
   });
@@ -929,6 +930,9 @@ describe("broadcastStore", () => {
     expect(await store.rescheduleBroadcast(12, "2031-05-21T12:00")).toBe(true);
     expect(api.mock.calls[1][0]).toBe("/admin/broadcasts/12");
     expect(api.mock.calls[1][1].method).toBe("PATCH");
+    expect(JSON.parse(api.mock.calls[1][1].body)).toEqual({
+      scheduled_at: "2031-05-21T09:00:00.000Z",
+    });
 
     await store.deleteBroadcast(12);
     expect(api.mock.calls[2][1].method).toBe("DELETE");

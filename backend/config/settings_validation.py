@@ -165,6 +165,15 @@ class SettingsValidationMixin:
             return None
         return value
 
+    @field_validator("APP_TIMEZONE", mode="before")
+    @classmethod
+    def validate_app_timezone(cls, value):
+        from config.timezone import DEFAULT_APP_TIMEZONE, resolve_app_timezone
+
+        text = str(value or "").strip() or DEFAULT_APP_TIMEZONE
+        resolve_app_timezone(text)
+        return text
+
     @field_validator("WEBAPP_API_BASE_URL", mode="before")
     @classmethod
     def normalize_webapp_api_base_url(cls, value):

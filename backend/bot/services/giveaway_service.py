@@ -6,7 +6,7 @@ import csv
 import io
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bot.utils.channel_subscription import chat_member_is_present, normalize_required_channel_link
 from bot.utils.csv_export import spreadsheet_cell
 from config.settings import Settings
+from config.timezone import app_timezone, parse_app_datetime
 from db.dal import message_log_dal
 from db.models import MessageLog, Payment, Subscription, User
 from db.partner_models import PartnerClient, PartnerProfile
@@ -42,29 +43,12 @@ NON_PAID_PROVIDERS = frozenset(
 )
 AccessStatus = Literal["paid", "trial", "bonus", "none"]
 ChannelVerifiedState = Literal["true", "false", "not_configured"]
-MOSCOW_TZ = timezone(timedelta(hours=3))
 
 
 def _utc(value: datetime | None) -> datetime | None:
     if value is None:
         return None
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-
-
-def _parse_iso_dt(raw: str | None, *, end_of_day: bool = False) -> datetime | None:
-    text = (raw or "").strip()
-    if not text:
-        return None
-    is_date_only = len(text) == 10 and "T" not in text and "t" not in text and " " not in text
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=MOSCOW_TZ)
-    if end_of_day and is_date_only:
-        parsed = parsed.replace(hour=23, minute=59, second=59, microsecond=999999)
-    return parsed.astimezone(UTC)
 
 
 def _sale_mode_base(raw: str | None) -> str:
@@ -88,9 +72,10 @@ def giveaway_slug(settings: Settings) -> str:
 
 
 def parse_giveaway_window(settings: Settings) -> tuple[datetime | None, datetime | None]:
+    tz = app_timezone(settings)
     return (
-        _parse_iso_dt(settings.GIVEAWAY_STARTS_AT),
-        _parse_iso_dt(settings.GIVEAWAY_ENDS_AT, end_of_day=True),
+        parse_app_datetime(settings.GIVEAWAY_STARTS_AT, tz),
+        parse_app_datetime(settings.GIVEAWAY_ENDS_AT, tz, end_of_day=True),
     )
 
 

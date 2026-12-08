@@ -1,12 +1,18 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { AdminButton, AdminSectionHeader } from "$components/patterns/admin/index.js";
+  import { AdminBadge, AdminButton, AdminSectionHeader } from "$components/patterns/admin/index.js";
+  import {
+    formatTimeZoneBadge,
+    parseZoneDateTimeMs,
+    zoneDateInputFromTimestamp,
+    zoneNowDateInputValue,
+  } from "$lib/admin/appTimeZone";
   import { Checkbox, DateInput, ImageAttachment, Input } from "$components/ui/index.js";
   import { Send } from "$components/ui/icons.js";
   import MessageButtonsEditor from "$lib/admin/components/MessageButtonsEditor.svelte";
   import MessageComposer from "$lib/admin/components/MessageComposer.svelte";
   import { broadcastChannelReason } from "$lib/admin/stores/broadcastChannels";
-  import { getBroadcastStore } from "$lib/admin/context";
+  import { getAdminTimeZone, getBroadcastStore } from "$lib/admin/context";
   import type { BroadcastButtonDraft } from "$lib/admin/stores/broadcastStore.svelte";
   import type { AdminWebPushNotifications } from "$lib/admin/stores/usersStoreState";
 
@@ -32,6 +38,7 @@
   // Shortcodes are advertised by the backend and shared with the broadcast
   // screen, so the composer offers the same set in both places.
   const broadcastStore = getBroadcastStore();
+  const appTimeZone = getAdminTimeZone();
   const shortcodes = $derived(broadcastStore.broadcastShortcodes);
   const pushChannel = $derived(
     broadcastStore.broadcastChannels.find((channel) => channel.name === "push")
@@ -96,13 +103,10 @@
   const buttonsValid = $derived(
     buttons.every((button) => button.label.trim() && Boolean(buttonTarget(button)))
   );
-  const minimumScheduledAt = $derived.by(() => {
-    const nextMinute = new Date((Math.floor(scheduleNow / 60_000) + 1) * 60_000);
-    return new Date(nextMinute.getTime() - nextMinute.getTimezoneOffset() * 60_000)
-      .toISOString()
-      .slice(0, 16);
-  });
-  const scheduleValid = $derived(new Date(scheduledAt).getTime() > scheduleNow);
+  const minimumScheduledAt = $derived(
+    zoneDateInputFromTimestamp((Math.floor(scheduleNow / 60_000) + 1) * 60_000, appTimeZone)
+  );
+  const scheduleValid = $derived(parseZoneDateTimeMs(scheduledAt, appTimeZone) > scheduleNow);
   const scheduleInvalid = $derived(Boolean(scheduledAt) && !scheduleValid);
   const canSend = $derived(
     !busy &&
@@ -351,19 +355,23 @@
           </span>
         </label>
         {#if scheduleEnabled}
-          <DateInput
-            id="user-message-scheduled-at"
-            withTime
-            value={scheduledAt}
-            min={minimumScheduledAt}
-            disabled={busy}
-            ariaLabel={at("broadcast_schedule_label", {}, "Send time")}
-            invalid={scheduleInvalid}
-            describedBy={scheduleInvalid ? "user-message-schedule-error" : undefined}
-            locale={at("calendar_locale", {}, "en")}
-            clearLabel={at("clear_date", {}, "Clear date")}
-            onValueChange={(value) => (scheduledAt = value)}
-          />
+          <div class="user-message-schedule-row">
+            <DateInput
+              id="user-message-scheduled-at"
+              withTime
+              value={scheduledAt}
+              min={minimumScheduledAt}
+              placeholderValue={zoneNowDateInputValue(appTimeZone, scheduleNow)}
+              disabled={busy}
+              ariaLabel={at("broadcast_schedule_label", {}, "Send time")}
+              invalid={scheduleInvalid}
+              describedBy={scheduleInvalid ? "user-message-schedule-error" : undefined}
+              locale={at("calendar_locale", {}, "en")}
+              clearLabel={at("clear_date", {}, "Clear date")}
+              onValueChange={(value) => (scheduledAt = value)}
+            />
+            <AdminBadge variant="muted">{formatTimeZoneBadge(appTimeZone, scheduleNow)}</AdminBadge>
+          </div>
           {#if scheduleInvalid}
             <small id="user-message-schedule-error" class="admin-field-error" role="alert">
               {at("broadcast_schedule_future", {}, "The send time must be in the future")}
@@ -502,6 +510,17 @@
   }
   .admin-user-message-subject {
     margin-top: 6px;
+  }
+  .user-message-schedule-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .user-message-schedule-row :global(.date-input-shell) {
+    flex: 1 1 180px;
+    min-width: 0;
   }
   @container user-detail (min-width: 960px) {
     .admin-user-message-body {

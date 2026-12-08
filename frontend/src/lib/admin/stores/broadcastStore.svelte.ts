@@ -1,4 +1,5 @@
 import { adminErrorMessage } from "../errors.js";
+import { normalizeTimeZone, parseZoneDateTimeMs } from "../appTimeZone.js";
 import type { MessageShortcodeInfo } from "$lib/richtext/editorSchema";
 import {
   buildAdminBroadcastAudienceCountsPath,
@@ -133,6 +134,7 @@ type BroadcastStoreOptions = {
   api: AdminApi;
   onToast: ToastFn;
   at: TranslateFn;
+  timeZone?: string;
 };
 export type BroadcastStore = BroadcastState & {
   runBroadcast: () => Promise<void>;
@@ -213,7 +215,13 @@ function applyChannelSelection(
   };
 }
 
-export function createBroadcastStore({ api, onToast, at }: BroadcastStoreOptions): BroadcastStore {
+export function createBroadcastStore({
+  api,
+  onToast,
+  at,
+  timeZone = "UTC",
+}: BroadcastStoreOptions): BroadcastStore {
+  const activeTimeZone = normalizeTimeZone(timeZone);
   const COUNTS_CACHE_TTL_MS = 30_000;
   const COUNTS_DISPLAY_CACHE_TTL_MS = 5 * 60_000;
   const COUNTS_STORAGE_KEY = "remnawave-admin:broadcast-audience-counts";
@@ -508,9 +516,9 @@ export function createBroadcastStore({ api, onToast, at }: BroadcastStoreOptions
       if (variants.some((text) => text.length > limit)) return false;
     }
     if (state.broadcastScheduleEnabled) {
-      const scheduledAt = new Date(state.broadcastScheduledAt);
-      if (!state.broadcastScheduledAt || Number.isNaN(scheduledAt.getTime())) return false;
-      if (scheduledAt.getTime() <= Date.now()) return false;
+      const scheduledMs = parseZoneDateTimeMs(state.broadcastScheduledAt, activeTimeZone);
+      if (!state.broadcastScheduledAt || Number.isNaN(scheduledMs)) return false;
+      if (scheduledMs <= Date.now()) return false;
     }
     return state.broadcastButtons.every(buttonDraftValid);
   }
@@ -523,8 +531,11 @@ export function createBroadcastStore({ api, onToast, at }: BroadcastStoreOptions
    */
   async function sendToUser(input: SingleUserMessage): Promise<string | null> {
     const failure = at("user_message_failed", {}, "Message was not sent");
-    const scheduledAt = input.scheduledAt === undefined ? null : new Date(input.scheduledAt);
-    if (scheduledAt && !(scheduledAt.getTime() > Date.now())) {
+    const scheduledMs =
+      input.scheduledAt === undefined
+        ? null
+        : parseZoneDateTimeMs(input.scheduledAt, activeTimeZone);
+    if (scheduledMs !== null && !(scheduledMs > Date.now())) {
       return at("broadcast_schedule_future", {}, "The send time must be in the future");
     }
     try {
@@ -535,7 +546,7 @@ export function createBroadcastStore({ api, onToast, at }: BroadcastStoreOptions
         exclude_blocked_telegram: false,
         email_subject: input.emailSubject.trim(),
         buttons: buttonsForPayload(input.buttons),
-        scheduled_at: scheduledAt?.toISOString() ?? null,
+        scheduled_at: scheduledMs !== null ? new Date(scheduledMs).toISOString() : null,
       } satisfies PostPayload<"/api/admin/broadcast">;
       const res = await api(buildAdminBroadcastPath(), {
         method: "POST",
@@ -583,7 +594,7 @@ export function createBroadcastStore({ api, onToast, at }: BroadcastStoreOptions
         email_subjects: localizedForPayload(emailSubjects),
         buttons: buttonsForPayload(buttons),
         scheduled_at: state.broadcastScheduleEnabled
-          ? new Date(state.broadcastScheduledAt).toISOString()
+          ? new Date(parseZoneDateTimeMs(state.broadcastScheduledAt, activeTimeZone)).toISOString()
           : null,
       } satisfies PostPayload<"/api/admin/broadcast">;
       const res = await api(buildAdminBroadcastPath(), {
@@ -696,12 +707,8 @@ export function createBroadcastStore({ api, onToast, at }: BroadcastStoreOptions
   }
 
   async function rescheduleBroadcast(broadcastId: number, localDateTime: string): Promise<boolean> {
-    const scheduledAt = new Date(localDateTime);
-    if (
-      !localDateTime ||
-      Number.isNaN(scheduledAt.getTime()) ||
-      scheduledAt.getTime() <= Date.now()
-    ) {
+    const scheduledMs = parseZoneDateTimeMs(localDateTime, activeTimeZone);
+    if (!localDateTime || Number.isNaN(scheduledMs) || scheduledMs <= Date.now()) {
       onToast(at("broadcast_schedule_future", {}, "The send time must be in the future"));
       return false;
     }
@@ -709,7 +716,7 @@ export function createBroadcastStore({ api, onToast, at }: BroadcastStoreOptions
       const response = await api(buildAdminBroadcastItemPath(broadcastId), {
         method: "PATCH",
         body: JSON.stringify({
-          scheduled_at: scheduledAt.toISOString(),
+          scheduled_at: new Date(scheduledMs).toISOString(),
         } satisfies PatchPayload<"/api/admin/broadcasts/{id}">),
       });
       if (response?.ok) {

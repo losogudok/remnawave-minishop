@@ -69,6 +69,7 @@ export type WebappConfig = BootstrapResponse["config"] &
     adminJsAsset?: unknown;
     apiBase?: string;
     appRepositoryUrl?: unknown;
+    appTimezone?: string;
     appVersion?: unknown;
     authProviders?: string[];
     compactLoginEnabled?: boolean;
@@ -91,6 +92,7 @@ export const FALLBACK_WEBAPP_CONFIG: WebappConfig = {
   adminJsAsset: "",
   apiBase: "/api",
   appRepositoryUrl: "",
+  appTimezone: "UTC",
   appVersion: "",
   authProviders: ["telegram"],
   compactLoginEnabled: true,

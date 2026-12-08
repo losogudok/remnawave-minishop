@@ -54,6 +54,7 @@ from bot.utils import MessageContent, send_message_via_queue
 from bot.utils.message_queue import get_queue_manager
 from bot.utils.ttl_cache import AsyncTTLCache
 from config.settings import Settings
+from config.timezone import app_timezone
 from db.broadcast_models import AdminBroadcast
 from db.dal import broadcast_dal, message_log_dal, promo_code_dal, user_dal
 
@@ -541,6 +542,21 @@ def _utc_datetime(value: datetime | None) -> datetime:
     return value.astimezone(UTC)
 
 
+def _request_scheduled_at_utc(
+    value: datetime | None,
+    settings: Settings | None = None,
+) -> datetime:
+    """Normalize an incoming broadcast schedule timestamp to UTC.
+
+    Naive timestamps from clients/APIs are interpreted in ``settings.APP_TIMEZONE``.
+    """
+    if value is None:
+        return datetime.now(UTC)
+    if value.tzinfo is None:
+        return value.replace(tzinfo=app_timezone(settings)).astimezone(UTC)
+    return value.astimezone(UTC)
+
+
 def _personal_broadcast_target_id(target: str) -> int | None:
     if not target.startswith("user:"):
         return None
@@ -683,7 +699,7 @@ async def admin_broadcast_route(request: web.Request) -> web.Response:
                 return _error(400, "invalid_telegram_html", html_error)
 
     requested_scheduled_at = body.scheduled_at
-    scheduled_at = _utc_datetime(requested_scheduled_at)
+    scheduled_at = _request_scheduled_at_utc(requested_scheduled_at, settings)
     if requested_scheduled_at is not None and scheduled_at <= datetime.now(UTC):
         return _error(400, "broadcast_schedule_future")
 
@@ -796,7 +812,8 @@ async def admin_broadcast_failures_route(request: web.Request) -> web.Response:
 async def admin_broadcast_reschedule_route(request: web.Request) -> web.Response:
     _require_admin_user_id(request)
     body = await parse_body_or_400(request, AdminBroadcastScheduleBody)
-    scheduled_at = _utc_datetime(body.scheduled_at)
+    settings = request.app.get("settings")
+    scheduled_at = _request_scheduled_at_utc(body.scheduled_at, settings)
     if scheduled_at <= datetime.now(UTC):
         return _error(400, "broadcast_schedule_future")
     broadcast_id = int(request.match_info["id"])

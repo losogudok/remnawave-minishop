@@ -9,9 +9,9 @@ the API, even by an admin.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
 from math import isfinite
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from bot.app.web.admin_settings_giveaway_manifest_fields import GIVEAWAY_SETTINGS_FIELDS
 from bot.app.web.admin_settings_maintenance_manifest_fields import MAINTENANCE_SETTINGS_FIELDS
@@ -20,6 +20,7 @@ from config.menu_buttons import normalize_menu_buttons_json
 from config.server_status import KumaStatusPageUrlError, parse_kuma_status_page_url
 from config.settings_telegram import TELEGRAM_CHAT_MENU_KEYS
 from config.support_links import normalize_support_link
+from config.timezone import normalize_app_datetime_iso, resolve_app_timezone
 
 
 def _provider_field_to_setting_field(spec: Any, manifest_field: Any) -> SettingField:
@@ -67,7 +68,7 @@ def manifest_keys() -> list[str]:
     return [f.key for f in aggregated_manifest()]
 
 
-def coerce_value(field: SettingField, raw: Any) -> Any:
+def coerce_value(field: SettingField, raw: Any, *, tz: ZoneInfo | None = None) -> Any:
     """Coerce a value coming from JSON to the type declared by the field."""
 
     if field.key in TELEGRAM_CHAT_MENU_KEYS:
@@ -168,16 +169,9 @@ def coerce_value(field: SettingField, raw: Any) -> Any:
     if field.type == "datetime":
         text = str(raw).strip()
         try:
-            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            return normalize_app_datetime_iso(text, tz or resolve_app_timezone(None))
         except ValueError as exc:
             raise ValueError(f"{field.key}: valid ISO-8601 datetime expected") from exc
-        moscow_tz = timezone(timedelta(hours=3))
-        normalized_dt = (
-            parsed.replace(tzinfo=moscow_tz)
-            if parsed.tzinfo is None
-            else parsed.astimezone(moscow_tz)
-        )
-        return normalized_dt.isoformat()
 
     if isinstance(raw, str):
         string_value = raw.strip()

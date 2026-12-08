@@ -31,15 +31,15 @@ class GiveawaySettings(BaseSettings):
     GIVEAWAY_STARTS_AT: str | None = Field(
         default=None,
         description=(
-            "Optional ISO-8601 start timestamp (Moscow time, UTC+3 when naive) for counting "
-            "qualifying giveaway payments and referrals (for example 2026-05-01T00:00:00+03:00)."
+            "Optional ISO-8601 start timestamp (uses APP_TIMEZONE when naive) for counting "
+            "qualifying giveaway payments and referrals."
         ),
     )
     GIVEAWAY_ENDS_AT: str | None = Field(
         default=None,
         description=(
-            "Optional ISO-8601 end timestamp (Moscow time, UTC+3 when naive) for counting "
-            "qualifying giveaway payments and referrals (for example 2026-05-15T23:59:00+03:00)."
+            "Optional ISO-8601 end timestamp (uses APP_TIMEZONE when naive) for counting "
+            "qualifying giveaway payments and referrals."
         ),
     )
     GIVEAWAY_MIN_PAYMENT_RUB: float = Field(

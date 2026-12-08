@@ -15059,6 +15059,11 @@ export interface components {
       apiBase: string;
       /** Apprepositoryurl */
       appRepositoryUrl: string;
+      /**
+       * Apptimezone
+       * @default Europe/Moscow
+       */
+      appTimezone: string;
       /** Appversion */
       appVersion: string;
       /** Authproviders */

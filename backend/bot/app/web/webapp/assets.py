@@ -29,6 +29,7 @@ from bot.plugins.extensions.auth import public_login_providers
 from bot.services.legal_document_links import legal_document_links
 from bot.utils.invite_links import invitation_link_prefix
 from config.settings import Settings
+from config.timezone import app_timezone_name
 from config.webapp_themes_config import (
     public_themes_catalog_payload,
 )
@@ -616,6 +617,7 @@ def _build_webapp_bootstrap_payload(
             "onboardingSignals": onboarding_signals if onboarding_signals is not None else [],
             "appVersion": _resolve_app_version(),
             "appRepositoryUrl": APP_REPOSITORY_URL,
+            "appTimezone": app_timezone_name(settings),
         },
         "i18n": _filter_webapp_i18n_payload(locales_data, i18n_scope, initial_language),
     }

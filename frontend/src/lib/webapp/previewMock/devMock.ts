@@ -176,6 +176,7 @@ export const DEV_MOCK: PreviewMock = {
     telegramOAuthRequestAccess: ["write"],
     appVersion: "dev+local",
     appRepositoryUrl: "https://minishop.minidoc.cc/",
+    appTimezone: "Europe/Moscow",
     userThemeModeEnabled: true,
     themesCatalog: {
       default_theme: "dark",

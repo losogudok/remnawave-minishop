@@ -97,6 +97,7 @@ class WebappBootstrapConfigOut(HttpResponseModel):
     checkout_plans: list[dict[str, Any]] = Field(default_factory=list, alias="checkoutPlans")
     app_version: str = Field(alias="appVersion")
     app_repository_url: str = Field(alias="appRepositoryUrl")
+    app_timezone: str = Field(default="Europe/Moscow", alias="appTimezone")
     onboarding_signals: list[OnboardingSignalDescriptorOut] = Field(
         default_factory=list, alias="onboardingSignals"
     )

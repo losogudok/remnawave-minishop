@@ -9,6 +9,7 @@ const base = {
   appFaviconUrl: "/favicon.png",
   appFaviconUseCustom: true,
   appRepositoryUrl: "https://example.invalid/repo",
+  appTimezone: "Europe/Moscow",
   appVersion: "1.2.3",
   brand: { title: "Brand" },
   brandTitle: "Brand",

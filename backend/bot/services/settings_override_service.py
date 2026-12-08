@@ -27,6 +27,7 @@ from bot.app.web.admin_settings_manifest import (
 from bot.services.guide_catalog_lock import serialize_catalog_changes
 from config.settings import Settings
 from config.settings_telegram import TELEGRAM_CHAT_MENU_KEYS, telegram_chat_menu_errors
+from config.timezone import app_timezone
 from db.dal import app_settings_dal, partner_dal
 
 logger = logging.getLogger(__name__)
@@ -181,7 +182,7 @@ def _apply_overrides(
             skipped.append(key)
             continue
         try:
-            coerced = coerce_value(field, raw_value)
+            coerced = coerce_value(field, raw_value, tz=app_timezone(settings))
         except ValueError as exc:
             logger.warning("Skipping override %s: %s", key, exc)
             skipped.append(key)
@@ -543,7 +544,7 @@ async def update_overrides(
             errors[key] = "unknown_setting"
             continue
         try:
-            coerced_updates[key] = coerce_value(field, raw)
+            coerced_updates[key] = coerce_value(field, raw, tz=app_timezone(settings))
         except ValueError as exc:
             errors[key] = str(exc)
 

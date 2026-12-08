@@ -471,6 +471,23 @@ class AdminBroadcastRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(response.text)["error"], "broadcast_schedule_future")
         reschedule.assert_not_awaited()
 
+    async def test_naive_scheduled_at_is_normalized_from_app_timezone_to_utc(self):
+        naive_dt = datetime.fromisoformat("2035-05-20T14:30:00")
+        self.assertEqual(
+            broadcast_route_module._request_scheduled_at_utc(naive_dt),
+            datetime(2035, 5, 20, 11, 30, tzinfo=UTC),
+        )
+        berlin_settings = settings_stub(APP_TIMEZONE="Europe/Berlin")
+        self.assertEqual(
+            broadcast_route_module._request_scheduled_at_utc(naive_dt, berlin_settings),
+            datetime(2035, 5, 20, 12, 30, tzinfo=UTC),
+        )
+        aware_dt = datetime(2035, 5, 20, 11, 30, tzinfo=UTC)
+        self.assertEqual(
+            broadcast_route_module._request_scheduled_at_utc(aware_dt, berlin_settings),
+            datetime(2035, 5, 20, 11, 30, tzinfo=UTC),
+        )
+
     async def test_unknown_audience_is_rejected_instead_of_broadcasting_to_all(self):
         request = _FakeBroadcastRequest(
             {

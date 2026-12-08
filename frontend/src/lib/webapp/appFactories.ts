@@ -758,6 +758,7 @@ export function buildAppAdminPanelProps({
     appFaviconUrl: cfg.faviconUrl,
     appFaviconUseCustom: cfg.faviconUseCustom,
     appRepositoryUrl: cfg.appRepositoryUrl,
+    appTimezone: cfg.appTimezone,
     appVersion: cfg.appVersion,
     brand: shellView.appDataView.brand,
     brandTitle: shellView.appDataView.brandTitle,

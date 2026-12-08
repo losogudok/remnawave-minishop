@@ -28,14 +28,15 @@
   import NotificationDeliveryMatrix from "./NotificationDeliveryMatrix.svelte";
   import MenuButtonsField from "./MenuButtonsField.svelte";
   import TelegramMenuAppearance from "./TelegramMenuAppearance.svelte";
-  import { getAdminApi, getSettingsStore } from "$lib/admin/context";
+  import { getAdminApi, getAdminTimeZone, getSettingsStore } from "$lib/admin/context";
   import { createTelegramMenuSettingsAdapter } from "./telegramMenuSettings";
   import ProgramSettingsSections from "./marketing/ProgramSettingsSections.svelte";
   import {
-    fromMoscowDateInputValue,
-    moscowNowDateInputValue,
-    toMoscowDateInputValue,
-  } from "$lib/admin/moscowDateTime";
+    formatTimeZoneBadge,
+    fromZoneDateInputValue,
+    toZoneDateInputValue,
+    zoneNowDateInputValue,
+  } from "$lib/admin/appTimeZone";
   import {
     groupSectionFields,
     semanticFieldGroups,
@@ -68,6 +69,7 @@
   type SettingsDirtyState = Record<string, SettingsDirtyEntry>;
   type DynamicComponent = ComponentType<SvelteComponent<Record<string, unknown>>>;
   const settingsStore = getSettingsStore();
+  const appTimeZone = getAdminTimeZone();
   const telegramMenuSettings = createTelegramMenuSettingsAdapter(settingsStore, getAdminApi());
   onMount(telegramMenuSettings.subscribeDraftInvalidation);
   let {
@@ -558,15 +560,15 @@
           <div class="admin-setting-datetime">
             <DateInput
               withTime
-              value={toMoscowDateInputValue(fieldTextValue(field))}
-              placeholderValue={moscowNowDateInputValue()}
+              value={toZoneDateInputValue(fieldTextValue(field), appTimeZone)}
+              placeholderValue={zoneNowDateInputValue(appTimeZone)}
               ariaLabel={fieldLabelText(field)}
               locale={at("calendar_locale", {}, "en")}
               clearLabel={at("clear_date", {}, "Clear date")}
-              onValueChange={(value) => markFieldDirty(field.key, fromMoscowDateInputValue(value))}
+              onValueChange={(value) =>
+                markFieldDirty(field.key, fromZoneDateInputValue(value, appTimeZone))}
             />
-            <AdminBadge variant="muted">{at("settings_timezone_msk", {}, "MSK (UTC+3)")}</AdminBadge
-            >
+            <AdminBadge variant="muted">{formatTimeZoneBadge(appTimeZone)}</AdminBadge>
           </div>
         {:else if field.type === "int" || field.type === "float"}
           <Input

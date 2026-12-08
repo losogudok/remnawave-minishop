@@ -1,10 +1,21 @@
 <script lang="ts">
-  import { getBroadcastStore, getSettingsStore, getTranslationsStore } from "$lib/admin/context";
+  import {
+    getAdminTimeZone,
+    getBroadcastStore,
+    getSettingsStore,
+    getTranslationsStore,
+  } from "$lib/admin/context";
   import { Checkbox, DateInput, ImageAttachment, Input } from "$components/ui/index.js";
   import { Send } from "$components/ui/icons.js";
   import { onMount } from "svelte";
   import { Label } from "$components/ui/primitives.js";
-  import { AdminButton, AdminSelect } from "$components/patterns/admin/index.js";
+  import { AdminBadge, AdminButton, AdminSelect } from "$components/patterns/admin/index.js";
+  import {
+    formatTimeZoneBadge,
+    parseZoneDateTimeMs,
+    zoneDateInputFromTimestamp,
+    zoneNowDateInputValue,
+  } from "$lib/admin/appTimeZone";
   import BroadcastPushPreview from "$lib/admin/components/BroadcastPushPreview.svelte";
   import MessageButtonsEditor from "$lib/admin/components/MessageButtonsEditor.svelte";
   import MessageComposer from "$lib/admin/components/MessageComposer.svelte";
@@ -29,6 +40,7 @@
   const broadcastStore = getBroadcastStore();
   const settingsStore = getSettingsStore();
   const translationsStore = getTranslationsStore();
+  const appTimeZone = getAdminTimeZone();
 
   // The tab set is whatever the deployment has, so adding a language on the
   // translations screen adds a tab here without touching this file. The
@@ -139,11 +151,13 @@
   let scheduleNow = $state(Date.now());
   const scheduleEnabled = $derived(Boolean(broadcastStore.broadcastScheduleEnabled));
   const scheduledAt = $derived(broadcastStore.broadcastScheduledAt);
-  const minimumScheduledAt = $derived(datetimeLocalValue(nextMinute(scheduleNow)));
+  const minimumScheduledAt = $derived(
+    zoneDateInputFromTimestamp(nextMinute(scheduleNow), appTimeZone)
+  );
   const scheduleInvalid = $derived.by(() => {
     if (!scheduleEnabled) return false;
-    const date = new Date(scheduledAt);
-    return !scheduledAt || Number.isNaN(date.getTime()) || date.getTime() <= scheduleNow;
+    const scheduledMs = parseZoneDateTimeMs(scheduledAt, appTimeZone);
+    return !scheduledAt || Number.isNaN(scheduledMs) || scheduledMs <= scheduleNow;
   });
   const submitEnabled = $derived(
     !scheduleInvalid && !activeTextTooLong && broadcastStore.canSubmit()
@@ -195,26 +209,19 @@
 
   const broadcastTargetOptions = $derived(broadcastStore.BROADCAST_TARGET_OPTIONS);
 
-  function datetimeLocalValue(timestamp: number): string {
-    const date = new Date(timestamp);
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-    return local.toISOString().slice(0, 16);
-  }
-
   function nextMinute(timestamp: number): number {
     return Math.ceil((timestamp + 1) / 60_000) * 60_000;
   }
 
   function defaultScheduledAt(timestamp: number): string {
-    return datetimeLocalValue(timestamp + 60 * 60 * 1000);
+    return zoneDateInputFromTimestamp(timestamp + 60 * 60 * 1000, appTimeZone);
   }
 
   function toggleSchedule(checked: boolean): void {
     const now = Date.now();
     scheduleNow = now;
-    const existing = new Date(scheduledAt);
-    const validExisting =
-      scheduledAt && !Number.isNaN(existing.getTime()) && existing.getTime() > now;
+    const existingMs = parseZoneDateTimeMs(scheduledAt, appTimeZone);
+    const validExisting = scheduledAt && !Number.isNaN(existingMs) && existingMs > now;
     broadcastStore.updateField({
       broadcastScheduleEnabled: checked,
       broadcastScheduledAt: checked
@@ -353,6 +360,7 @@
                   withTime
                   value={scheduledAt}
                   min={minimumScheduledAt}
+                  placeholderValue={zoneNowDateInputValue(appTimeZone, scheduleNow)}
                   ariaLabel={at("broadcast_scheduled_at", {}, "Scheduled")}
                   invalid={scheduleInvalid}
                   describedBy={scheduleInvalid ? "broadcast-schedule-error" : undefined}
@@ -361,6 +369,9 @@
                   onValueChange={(value) =>
                     broadcastStore.updateField({ broadcastScheduledAt: value })}
                 />
+                <AdminBadge variant="muted"
+                  >{formatTimeZoneBadge(appTimeZone, scheduleNow)}</AdminBadge
+                >
               </div>
             {/if}
           </div>
@@ -627,13 +638,17 @@
 
   .broadcast-schedule-input {
     display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
     min-width: 0;
     flex: 1 1 auto;
     animation: broadcast-schedule-input-in 0.16s ease-out both;
   }
 
   .broadcast-schedule-input :global(.date-input-shell) {
-    width: 100%;
+    flex: 1 1 180px;
+    min-width: 0;
   }
 
   .broadcast-schedule-input :global(.date-input) {

@@ -34,6 +34,7 @@
     userTelegramProfileLinkKind,
   } from "../lib/admin/users.js";
   import { adminErrorMessage } from "../lib/admin/errors.js";
+  import { normalizeTimeZone } from "../lib/admin/appTimeZone.js";
   import {
     adminPaymentsUserIdFromPath,
     adminSettingsPathFromPath,
@@ -93,6 +94,7 @@
     appFaviconUrl = "",
     appFaviconUseCustom = false,
     appVersion = "dev+local",
+    appTimezone = "UTC",
     appRepositoryUrl = "https://minishop.minidoc.cc/",
     currentLang = "ru",
     languageOptions = [],
@@ -120,6 +122,7 @@
     appFaviconUrl?: string;
     appFaviconUseCustom?: boolean;
     appVersion?: string;
+    appTimezone?: string;
     appRepositoryUrl?: string;
     currentLang?: string;
     languageOptions?: LanguageOption[];
@@ -151,11 +154,16 @@
     return onThemesSaved;
   }
 
+  function initialTimeZone(): string {
+    return normalizeTimeZone(appTimezone);
+  }
+
   const stableApi = initialApi();
   const stableApiBlob = initialApiBlob();
   const stableRoutePrefix = initialRoutePrefix();
   const stableOnTariffsSaved = initialTariffsSaved();
   const stableOnThemesSaved = initialThemesSaved();
+  const stableTimeZone = initialTimeZone();
   const {
     adminQueryClient,
     adsStore,
@@ -177,6 +185,7 @@
     routePrefix: stableRoutePrefix,
     onTariffsSaved: stableOnTariffsSaved,
     onThemesSaved: stableOnThemesSaved,
+    timeZone: stableTimeZone,
   });
 
   const featureSet = $derived(new Set<string>((settingsStore.features || []) as string[]));

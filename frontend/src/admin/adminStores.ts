@@ -20,6 +20,7 @@ import {
   setAdminApi,
   setAdminApiBlob,
   setAdminSupportStore,
+  setAdminTimeZone,
   setBackupsStore,
   setBroadcastStore,
   setDocumentsStore,
@@ -50,6 +51,7 @@ type AdminStoresOptions = {
   onTariffsSaved: (catalog: TariffsCatalog) => void | Promise<void>;
   onThemesSaved: () => void | Promise<void>;
   routePrefix: string;
+  timeZone: string;
 };
 
 export function createAdminStores({
@@ -60,6 +62,7 @@ export function createAdminStores({
   onTariffsSaved,
   onThemesSaved,
   routePrefix,
+  timeZone,
 }: AdminStoresOptions) {
   const adminQueryClient = new QueryClient({
     defaultOptions: {
@@ -81,7 +84,7 @@ export function createAdminStores({
   });
   const adsStore = createAdsStore({ api: api as never, apiBlob, onToast, at });
   const backupsStore = createBackupsStore({ api: api as never, onToast, at });
-  const broadcastStore = createBroadcastStore({ api: api as never, onToast, at });
+  const broadcastStore = createBroadcastStore({ api: api as never, onToast, at, timeZone });
   const documentsStore = createDocumentsStore({ api: api as never, onToast, at });
   const healthStore = createHealthStore({
     api: api as never,
@@ -151,6 +154,7 @@ export function createAdminStores({
   setPromosStore(promosStore);
   setAdminApi(api);
   setAdminApiBlob(apiBlob);
+  setAdminTimeZone(timeZone);
   setAdsStore(adsStore);
   setHealthStore(healthStore);
   setBackupsStore(backupsStore);

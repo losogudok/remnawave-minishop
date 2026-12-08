@@ -21957,6 +21957,11 @@
             "title": "Apprepositoryurl",
             "type": "string"
           },
+          "appTimezone": {
+            "default": "Europe/Moscow",
+            "title": "Apptimezone",
+            "type": "string"
+          },
           "appVersion": {
             "title": "Appversion",
             "type": "string"

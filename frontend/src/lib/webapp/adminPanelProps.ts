@@ -13,6 +13,7 @@ export type AdminPanelPropsInput = {
   appFaviconUrl: unknown;
   appFaviconUseCustom: unknown;
   appRepositoryUrl: unknown;
+  appTimezone?: unknown;
   appVersion: unknown;
   brand: unknown;
   brandTitle: string;
@@ -40,6 +41,7 @@ export function buildAdminPanelProps({
   apiBlob,
   appFaviconUrl,
   appFaviconUseCustom,
+  appTimezone,
   appVersion,
   brand,
   brandTitle,
@@ -81,6 +83,7 @@ export function buildAdminPanelProps({
     appFaviconUrl,
     appFaviconUseCustom,
     appVersion,
+    appTimezone,
     appRepositoryUrl: documentationBaseUrlForVersion(appVersion),
     currentLang,
     languageOptions,
