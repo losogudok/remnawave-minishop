@@ -31,6 +31,7 @@
     pushPreviewHasUndeliveredButtons,
     webappTitleFromSettingsSections,
   } from "$lib/admin/stores/broadcastPushPreview";
+  import { giveawayEnabledFromSettingsSections } from "$lib/admin/stores/broadcastDraft";
   import { previewHtmlFromWire } from "$lib/richtext/telegramHtml";
   import BroadcastHistory from "./BroadcastHistory.svelte";
 
@@ -124,6 +125,13 @@
   const activeTextTooLong = $derived(textLimit > 0 && activeText.length > textLimit);
   const emailSubject = $derived(broadcastStore.broadcastEmailSubject);
   const broadcastButtons = $derived(broadcastStore.broadcastButtons);
+  const hasGiveawayJoinButton = $derived(
+    broadcastButtons.some((button) => button.kind === "giveaway_join")
+  );
+  const giveawayDisabledWarning = $derived(
+    hasGiveawayJoinButton &&
+      giveawayEnabledFromSettingsSections(settingsStore.settingsSections) === false
+  );
   const pushPreviewChannel = $derived(selectedPushPreviewChannel(channels, selectedChannels));
   const webappTitle = $derived(
     webappTitleFromSettingsSections(
@@ -276,7 +284,11 @@
       });
       writeTargetToRoute(null);
     });
-    if (broadcastStore.broadcastButtons.some((button) => button.kind !== "url")) {
+    if (
+      broadcastStore.broadcastButtons.some(
+        (button) => button.kind === "promo_bot" || button.kind === "promo_webapp"
+      )
+    ) {
       broadcastStore.loadPromoOptions();
     }
     return () => window.clearInterval(scheduleTimer);
@@ -533,6 +545,12 @@
             buttons={broadcastButtons}
             {at}
             max={broadcastStore.MAX_BROADCAST_BUTTONS}
+            extraKinds={[
+              {
+                value: "giveaway_join",
+                label: at("broadcast_button_kind_giveaway_join", {}, "Giveaway — join"),
+              },
+            ]}
             {promoOptions}
             {promoOptionsLoading}
             {promoOptionsLoaded}
@@ -542,6 +560,15 @@
             onReorder={broadcastStore.moveButton}
             onRequestPromoOptions={broadcastStore.loadPromoOptions}
           />
+          {#if giveawayDisabledWarning}
+            <small class="admin-muted broadcast-preview-warn" role="status">
+              {at(
+                "broadcast_button_giveaway_disabled_hint",
+                {},
+                "The giveaway is currently disabled in settings: tapping this button will tell users that it is inactive."
+              )}
+            </small>
+          {/if}
         </div>
       {/if}
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">

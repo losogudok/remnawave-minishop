@@ -141,10 +141,11 @@ class MessageButtonInput:
 def message_button_label_key(kind: str, section: str = "") -> str:
     """Locale key holding the prepared caption for this kind of button."""
 
+    normalized_kind = str(kind or "").strip()
     normalized_section = str(section or "").strip().lower()
-    if normalized_section in _SECTION_LABEL_KEYS:
+    if normalized_kind == BUTTON_KIND_WEBAPP_SECTION and normalized_section in _SECTION_LABEL_KEYS:
         return _SECTION_LABEL_KEYS[normalized_section]
-    return _KIND_LABEL_KEYS.get(str(kind or "").strip(), f"{BUTTON_LABEL_KEY_PREFIX}open")
+    return _KIND_LABEL_KEYS.get(normalized_kind, f"{BUTTON_LABEL_KEY_PREFIX}open")
 
 
 def resolve_localized_text(

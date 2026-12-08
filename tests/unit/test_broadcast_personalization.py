@@ -562,6 +562,60 @@ class AdminBroadcastPersonalizationRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(create.await_args.kwargs["texts"], {"ru": "Hi {first_name}"})
         self.assertEqual(json.loads(response.text)["broadcast"]["status"], "queued")
 
+    async def test_broadcast_route_persists_giveaway_join_button_without_caption(self):
+        request = _request(
+            {
+                "target": "all",
+                "text": "Giveaway!",
+                "channels": ["telegram"],
+                "buttons": [{"kind": "giveaway_join"}],
+            },
+            i18n=_i18n(),
+        )
+        now = datetime.now(UTC)
+        stored = SimpleNamespace(
+            broadcast_id=24,
+            status="queued",
+            target="all",
+            channels=["telegram"],
+            texts={"ru": "Giveaway!"},
+            email_subjects={},
+            buttons=[{"kind": "giveaway_join"}],
+            scheduled_at=now,
+            created_at=now,
+            started_at=None,
+            finished_at=None,
+            updated_at=now,
+            recipient_count=1,
+            total_deliveries=1,
+            successful_deliveries=0,
+            failed_deliveries=0,
+            telegram_sent=0,
+            telegram_failed=0,
+            email_sent=0,
+            email_failed=0,
+            last_error=None,
+        )
+        create = AsyncMock(return_value=stored)
+
+        with (
+            patch.object(broadcast_route_module, "_require_admin_user_id", return_value=999),
+            patch.object(
+                broadcast_route_module,
+                "_resolve_audience_service",
+                return_value=SimpleNamespace(resolve_user_ids=AsyncMock(return_value=[1])),
+            ),
+            patch.object(builtin_module, "get_queue_manager", return_value=_FakeQueue()),
+            patch.object(broadcast_route_module.broadcast_dal, "create_broadcast", create),
+        ):
+            response = await broadcast_route_module.admin_broadcast_route(cast(Any, request))
+
+        self.assertEqual(response.status, 200)
+        self.assertEqual(create.await_args.kwargs["buttons"][0]["kind"], "giveaway_join")
+        self.assertEqual(
+            json.loads(response.text)["broadcast"]["buttons"][0]["kind"], "giveaway_join"
+        )
+
 
 class BroadcastEndpointsTest(unittest.IsolatedAsyncioTestCase):
     async def test_shortcodes_endpoint_returns_registry(self):
@@ -672,6 +726,45 @@ class BroadcastEndpointsTest(unittest.IsolatedAsyncioTestCase):
         markup = photo["reply_markup"]
         self.assertEqual(markup.inline_keyboard[0][0].text, "Open")
         self.assertEqual(markup.inline_keyboard[0][0].url, "https://example.com/users/999")
+
+    async def test_preview_send_mode_resolves_giveaway_join_prepared_caption(self):
+        request = _request(
+            {
+                "text": "Giveaway!",
+                "mode": "send_telegram",
+                "buttons": [{"kind": "giveaway_join"}],
+            },
+            admin_telegram_id=123456789,
+            i18n=_i18n(),
+        )
+        queue = _FakeQueue()
+        with (
+            patch.object(broadcast_shortcodes_module, "_require_admin_user_id", return_value=999),
+            patch.object(broadcast_shortcodes_module, "get_queue_manager", return_value=queue),
+            patch.object(
+                broadcast_shortcodes_module.user_dal,
+                "get_user_by_id",
+                AsyncMock(return_value=SimpleNamespace(language_code="ru")),
+            ),
+            patch.object(
+                broadcast_shortcodes_module.message_log_dal,
+                "create_message_log",
+                AsyncMock(),
+            ),
+        ):
+            response = await broadcast_shortcodes_module.admin_broadcast_preview_route(
+                cast(Any, request)
+            )
+
+        payload = json.loads(response.body)
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["sent"])
+        self.assertEqual(len(queue.messages), 1)
+        markup = queue.messages[0]["reply_markup"]
+        button = markup.inline_keyboard[0][0]
+        self.assertEqual(button.text, "Участвую в розыгрыше")
+        self.assertEqual(button.callback_data, "giveaway:join")
+        self.assertIsNone(button.url)
 
 
 if __name__ == "__main__":

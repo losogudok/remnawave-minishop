@@ -21,14 +21,17 @@ export function supportReplyButtonsFromDescriptors(
   const drafts: BroadcastButtonDraft[] = [];
   for (const [index, button] of buttons.entries()) {
     if (!button || typeof button.label !== "string") return null;
-    if (
-      !["url", "promo_bot", "promo_webapp", "webapp_section", "giveaway_join"].includes(button.kind)
-    ) {
-      return null;
-    }
+    if (!["url", "promo_bot", "promo_webapp", "webapp_section"].includes(button.kind)) return null;
     const url = button.kind === "url" ? normalizeMessageButtonLink(button.url) : "";
-    const promoCode = typeof button.promo_code === "string" ? button.promo_code.trim() : "";
-    const section = typeof button.section === "string" ? button.section.trim() : "";
+    const promoCode =
+      (button.kind === "promo_bot" || button.kind === "promo_webapp") &&
+      typeof button.promo_code === "string"
+        ? button.promo_code.trim()
+        : "";
+    const section =
+      button.kind === "webapp_section" && typeof button.section === "string"
+        ? button.section.trim()
+        : "";
     if (button.kind === "url" && !url) return null;
     if (button.kind === "webapp_section" && !section) return null;
     if (["promo_bot", "promo_webapp"].includes(button.kind) && !promoCode) return null;

@@ -159,6 +159,72 @@ class AdminBroadcastDeliveryTests(unittest.IsolatedAsyncioTestCase):
             "https://app.example.test/install?platform=ios&app=preferred-client",
         )
 
+    async def test_giveaway_join_button_delivers_callback_in_telegram_and_fallback_in_email(
+        self,
+    ) -> None:
+        queue = _Queue()
+        service = _service(queue)
+        service.settings = settings_stub(
+            SUBSCRIPTION_MINI_APP_URL="https://app.example.test/",
+            DEFAULT_LANGUAGE="ru",
+            smtp_delivery_configured=True,
+        )
+        broadcast = _broadcast(
+            texts={"ru": "Участвуйте!", "en": "Join now!"},
+            email_subjects={"ru": "Розыгрыш", "en": "Giveaway"},
+            buttons=[{"kind": "giveaway_join"}],
+        )
+        captured_recipients: list[Any] = []
+
+        def _fake_schedule_emails(**kwargs: Any) -> int:
+            captured_recipients.extend(kwargs["recipients"])
+            return len(kwargs["recipients"])
+
+        with (
+            patch.object(service, "_mark_queued", AsyncMock()),
+            patch.object(delivery_module.broadcast_dal, "refresh_broadcast_stats", AsyncMock()),
+            patch(
+                "bot.services.broadcast_channels_builtin.broadcast_email_service.schedule_broadcast_emails",
+                side_effect=_fake_schedule_emails,
+            ),
+        ):
+            tg_result = await service._queue_deliveries(
+                broadcast,
+                [
+                    _delivery(
+                        delivery_id=1, channel="telegram", destination="111", language_code="ru"
+                    )
+                ],
+                [1],
+                ["telegram"],
+            )
+            email_result = await service._queue_deliveries(
+                broadcast,
+                [
+                    _delivery(
+                        delivery_id=2,
+                        channel="email",
+                        destination="user@example.test",
+                        language_code="en",
+                    )
+                ],
+                [1],
+                ["email"],
+            )
+
+        self.assertEqual(tg_result.queued, 1)
+        native = queue.messages[0]["reply_markup"].inline_keyboard[0][0]
+        self.assertEqual(native.text, "Участвую в розыгрыше")
+        self.assertEqual(native.callback_data, "giveaway:join")
+        self.assertIsNone(native.url)
+
+        self.assertEqual(email_result.email_queued, 1)
+        self.assertEqual(len(captured_recipients), 1)
+        self.assertEqual(
+            captured_recipients[0].buttons,
+            [("Join giveaway", "https://app.example.test/?startapp=home")],
+        )
+
     async def test_worker_re_resolves_all_stored_targets(self) -> None:
         service = _service(_Queue())
         targets = ["active", "never"]

@@ -343,8 +343,10 @@ buttons = resolve_message_buttons(
 await outbound_messaging.send_text(session, user_id=uid, text=text, buttons=buttons)
 ```
 
-Виды кнопок — `url`, `promo_bot` (`/start promo_<CODE>` в боте), `promo_webapp` (открывает Mini App
-с предзаполненным кодом). Для `promo_webapp` контракт сам выбирает Telegram-кнопку `web_app`, чтобы
+Виды кнопок — `url`, `webapp`, `promo_bot` (`/start promo_<CODE>` в боте), `promo_webapp`
+(открывает Mini App с предзаполненным кодом), `webapp_section` (экран Mini App) и `giveaway_join`
+(Telegram callback `giveaway:join` для участия в розыгрыше в один клик с fallback-ссылкой для email).
+Для `promo_webapp` контракт сам выбирает Telegram-кнопку `web_app`, чтобы
 цель открывалась **внутри** Mini App с его авторизацией, а не во внешнем браузере; при плоском
 `http`-адресе Mini App происходит откат на `t.me?startapp=`. Ошибки авторинга приходят как
 `MessageValidationError` со стабильным `code`. `normalize_message_channels` валидирует набор каналов

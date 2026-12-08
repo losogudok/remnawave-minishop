@@ -12,7 +12,11 @@
   import MessageButtonsEditor from "$lib/admin/components/MessageButtonsEditor.svelte";
   import MessageComposer from "$lib/admin/components/MessageComposer.svelte";
   import { broadcastChannelReason } from "$lib/admin/stores/broadcastChannels";
-  import { getAdminTimeZone, getBroadcastStore } from "$lib/admin/context";
+  import { getAdminTimeZone, getBroadcastStore, getSettingsStore } from "$lib/admin/context";
+  import {
+    buttonDraftValid,
+    giveawayEnabledFromSettingsSections,
+  } from "$lib/admin/stores/broadcastDraft";
   import type { BroadcastButtonDraft } from "$lib/admin/stores/broadcastStore.svelte";
   import type { AdminWebPushNotifications } from "$lib/admin/stores/usersStoreState";
 
@@ -38,6 +42,7 @@
   // Shortcodes are advertised by the backend and shared with the broadcast
   // screen, so the composer offers the same set in both places.
   const broadcastStore = getBroadcastStore();
+  const settingsStore = getSettingsStore();
   const appTimeZone = getAdminTimeZone();
   const shortcodes = $derived(broadcastStore.broadcastShortcodes);
   const pushChannel = $derived(
@@ -60,6 +65,9 @@
   const pushAvailable = $derived(serverPushAvailable && userPushAvailable);
   onMount(() => {
     void broadcastStore.loadCounts();
+    if (!settingsStore.settingsSections?.length && !settingsStore.settingsLoading) {
+      void settingsStore.loadSettings();
+    }
   });
 
   function userPushUnavailableLabel(reason: string): string {
@@ -92,16 +100,10 @@
       pushEnabled && pushAvailable ? "push" : "",
     ].filter(Boolean)
   );
-  /** The field a button kind actually needs filled in before it can be sent. */
-  function buttonTarget(button: BroadcastButtonDraft): string {
-    if (button.kind === "url") return button.url.trim();
-    if (button.kind === "webapp_section") return button.section.trim();
-    if (button.kind === "giveaway_join") return "giveaway:join";
-    return button.promoCode.trim();
-  }
-
-  const buttonsValid = $derived(
-    buttons.every((button) => button.label.trim() && Boolean(buttonTarget(button)))
+  const buttonsValid = $derived(buttons.every(buttonDraftValid));
+  const giveawayDisabledWarning = $derived(
+    buttons.some((button) => button.kind === "giveaway_join") &&
+      giveawayEnabledFromSettingsSections(settingsStore.settingsSections) === false
   );
   const minimumScheduledAt = $derived(
     zoneDateInputFromTimestamp((Math.floor(scheduleNow / 60_000) + 1) * 60_000, appTimeZone)
@@ -241,6 +243,12 @@
           {buttons}
           {at}
           max={MAX_BUTTONS}
+          extraKinds={[
+            {
+              value: "giveaway_join",
+              label: at("broadcast_button_kind_giveaway_join", {}, "Giveaway — join"),
+            },
+          ]}
           promoOptions={broadcastStore.broadcastPromoOptions}
           promoOptionsLoading={broadcastStore.broadcastPromoOptionsLoading}
           promoOptionsLoaded={broadcastStore.broadcastPromoOptionsLoaded}
@@ -250,6 +258,15 @@
           onReorder={moveButton}
           onRequestPromoOptions={broadcastStore.loadPromoOptions}
         />
+        {#if giveawayDisabledWarning}
+          <small class="admin-muted user-message-giveaway-warn" role="status">
+            {at(
+              "broadcast_button_giveaway_disabled_hint",
+              {},
+              "The giveaway is currently disabled in settings: tapping this button will tell users that it is inactive."
+            )}
+          </small>
+        {/if}
       </div>
     </div>
     <div class="admin-user-message-options">
@@ -510,6 +527,9 @@
   }
   .admin-user-message-subject {
     margin-top: 6px;
+  }
+  .user-message-giveaway-warn {
+    color: var(--warning-text, #f4b740);
   }
   .user-message-schedule-row {
     display: flex;

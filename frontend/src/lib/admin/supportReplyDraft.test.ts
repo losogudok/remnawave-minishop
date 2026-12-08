@@ -76,20 +76,28 @@ describe("support reply button insertion", () => {
 
   it("supports explicitly clearing buttons and canonicalizes Telegram link shortcuts", () => {
     expect(supportReplyButtonsFromDescriptors([])).toEqual([]);
-    expect(supportReplyButtonsFromDescriptors([{ ...link, url: "@example_bot" }])?.[0].url).toBe(
-      "https://t.me/example_bot"
-    );
     expect(
       supportReplyButtonsFromDescriptors([
-        { ...link, kind: "giveaway_join", url: "", promo_code: "", section: "" },
+        {
+          ...link,
+          kind: "url",
+          url: "@example_bot",
+          promo_code: "IGNORED",
+          section: "home",
+        },
       ])
     ).toEqual([
       expect.objectContaining({
-        kind: "giveaway_join",
-        url: "",
+        kind: "url",
+        url: "https://t.me/example_bot",
         promoCode: "",
         section: "",
       }),
     ]);
+    expect(
+      supportReplyButtonsFromDescriptors([
+        { ...link, kind: "giveaway_join" as never, url: "", promo_code: "", section: "" },
+      ])
+    ).toBeNull();
   });
 });

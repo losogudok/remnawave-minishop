@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { buttonDraftValid } from "./broadcastDraft";
+import { buttonDraftValid, giveawayEnabledFromSettingsSections } from "./broadcastDraft";
 import { buttonsForPayload, createBroadcastStore } from "./broadcastStore.svelte";
 import { channelStatsRows, historyItemFromWire } from "./broadcastHistory";
 import { broadcastPlatformLabel } from "../broadcastPlatformLabel";
@@ -155,6 +155,27 @@ describe("broadcastStore", () => {
         icon_emoji: "",
       },
     ]);
+  });
+
+  it("detects GIVEAWAY_ENABLED state from admin settings sections without false positives", () => {
+    expect(giveawayEnabledFromSettingsSections(null)).toBeNull();
+    expect(giveawayEnabledFromSettingsSections([])).toBeNull();
+    expect(
+      giveawayEnabledFromSettingsSections([{ fields: [{ key: "GIVEAWAY_ENABLED", value: false }] }])
+    ).toBe(false);
+    expect(
+      giveawayEnabledFromSettingsSections([
+        { fields: [{ key: "GIVEAWAY_ENABLED", value: "false" }] },
+      ])
+    ).toBe(false);
+    expect(
+      giveawayEnabledFromSettingsSections([{ fields: [{ key: "GIVEAWAY_ENABLED", value: true }] }])
+    ).toBe(true);
+    expect(
+      giveawayEnabledFromSettingsSections([
+        { fields: [{ key: "GIVEAWAY_ENABLED", value: "true" }] },
+      ])
+    ).toBe(true);
   });
 
   it("preserves exact history icon IDs for replay and never converts numeric IDs", () => {

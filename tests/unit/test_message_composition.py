@@ -198,7 +198,7 @@ class MiniAppSectionButtonTests(unittest.TestCase):
         self.assertEqual(telegram_only.url, "")
         self.assertEqual(email_links_for_buttons([telegram_only]), [])
 
-    def test_support_buttons_round_trip_preserves_giveaway_callback_data(self) -> None:
+    def test_support_buttons_drop_giveaway_join_callback_kind(self) -> None:
         from bot.services.support_message_buttons import (
             decode_support_buttons,
             encode_support_buttons,
@@ -206,17 +206,12 @@ class MiniAppSectionButtonTests(unittest.TestCase):
 
         [button] = resolve_message_buttons(
             [cast(Any, MessageButtonInput(kind="giveaway_join", label="Join"))],
-            mini_app_url=None,
-            bot_username=None,
+            mini_app_url=MINI_APP_HTTPS,
+            bot_username="shop_bot",
         )
         encoded = encode_support_buttons([button])
         assert encoded is not None
-        [decoded] = decode_support_buttons(encoded)
-        self.assertEqual(decoded.kind, "giveaway_join")
-        self.assertEqual(decoded.telegram_callback_data, "giveaway:join")
-        markup = telegram_markup_for_buttons([decoded])
-        assert markup is not None
-        self.assertEqual(markup.inline_keyboard[0][0].callback_data, "giveaway:join")
+        self.assertEqual(decode_support_buttons(encoded), [])
 
     def test_unknown_and_admin_sections_are_rejected(self) -> None:
         for section in ("", "tariffs", "admin", "Admin"):
@@ -682,8 +677,14 @@ class MessageButtonLanguageTests(unittest.TestCase):
 
     def test_giveaway_join_button_uses_prepared_localized_caption(self) -> None:
         locales = {
-            "ru": {"message_button_giveaway_join": "Участвую в розыгрыше"},
-            "en": {"message_button_giveaway_join": "Join giveaway"},
+            "ru": {
+                "message_button_giveaway_join": "Участвую в розыгрыше",
+                "message_button_home": "Открыть приложение",
+            },
+            "en": {
+                "message_button_giveaway_join": "Join giveaway",
+                "message_button_home": "Open app",
+            },
         }
         for language, expected in (
             ("ru", "Участвую в розыгрыше"),
@@ -691,7 +692,7 @@ class MessageButtonLanguageTests(unittest.TestCase):
         ):
             with self.subTest(language=language):
                 [resolved] = resolve_message_buttons(
-                    [cast(Any, MessageButtonInput(kind="giveaway_join"))],
+                    [cast(Any, MessageButtonInput(kind="giveaway_join", section="home"))],
                     mini_app_url=MINI_APP_HTTPS,
                     bot_username="shop_bot",
                     language=language,

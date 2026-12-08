@@ -28,6 +28,33 @@ export type BroadcastButtonDraft = {
 export type BroadcastPromoOption = { value: string; label: string; group?: string };
 export const MAX_BROADCAST_BUTTONS = 4;
 
+type SettingsFieldLike = { key?: string; value?: unknown; default?: unknown };
+type SettingsSectionLike = { fields?: SettingsFieldLike[] };
+
+/**
+ * Resolve whether ``GIVEAWAY_ENABLED`` is currently turned on in admin settings.
+ * Returns ``null`` when settings have not loaded yet so the UI does not flash a
+ * false warning before the snapshot arrives.
+ */
+export function giveawayEnabledFromSettingsSections(
+  sections: SettingsSectionLike[] | null | undefined
+): boolean | null {
+  for (const section of sections ?? []) {
+    const field = section.fields?.find((item) => item.key === "GIVEAWAY_ENABLED");
+    if (!field) continue;
+    const raw = field.value ?? field.default;
+    if (typeof raw === "boolean") return raw;
+    if (typeof raw === "number") return raw !== 0;
+    const normalized = String(raw ?? "")
+      .trim()
+      .toLowerCase();
+    return (
+      normalized === "true" || normalized === "1" || normalized === "yes" || normalized === "on"
+    );
+  }
+  return null;
+}
+
 export function buttonDraftValid(button: BroadcastButtonDraft): boolean {
   // An empty caption is no longer a mistake: the button then shows the
   // prepared caption for its kind in the recipient's own language.

@@ -51,6 +51,7 @@ from bot.services.message_image_service import (
 from bot.services.support_message_body import SupportBodyError
 from bot.services.support_message_buttons import (
     MAX_SUPPORT_MESSAGE_BUTTONS,
+    SUPPORT_MESSAGE_BUTTON_KINDS,
     encode_support_buttons,
 )
 from bot.services.support_presence import is_support_typing, set_support_typing
@@ -391,6 +392,9 @@ async def admin_support_ticket_reply_route(request: web.Request) -> web.Response
     )
     encoded_buttons: str | None = None
     if payload.buttons and not payload.is_internal_note:
+        for button in payload.buttons:
+            if button.kind not in SUPPORT_MESSAGE_BUTTON_KINDS:
+                return _error(400, "button_kind_invalid", button.kind)
         try:
             encoded_buttons = encode_support_buttons(
                 resolve_broadcast_buttons(

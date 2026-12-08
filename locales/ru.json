@@ -4679,6 +4679,7 @@
   "admin_promo_owner_hint": "Код выдан этому пользователю",
   "admin_broadcast_button_kind_webapp_section": "Экран веб-приложения",
   "admin_broadcast_button_kind_giveaway_join": "Розыгрыш — участвую",
+  "admin_broadcast_button_giveaway_disabled_hint": "Розыгрыш сейчас отключён в настройках: при нажатии на кнопку пользователи получат сообщение о том, что он не активен.",
   "admin_broadcast_button_section_select": "Выберите экран",
   "admin_broadcast_button_section_home": "Главная",
   "admin_broadcast_button_section_install": "Установка",

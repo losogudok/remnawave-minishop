@@ -118,7 +118,6 @@
   function buttonTarget(button: BroadcastButtonDraft): string {
     if (button.kind === "url") return button.url.trim();
     if (button.kind === "webapp_section") return button.section.trim();
-    if (button.kind === "giveaway_join") return "giveaway:join";
     return button.promoCode.trim();
   }
 

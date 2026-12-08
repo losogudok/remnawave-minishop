@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
 
-from bot.services.message_composition import MessageButtonInput, resolve_message_buttons
+from bot.services.message_composition import (
+    MessageButtonInput,
+    MessageValidationError,
+    resolve_message_buttons,
+)
 from bot.services.support_connector_contracts import (
     SupportConnectorConflict,
     SupportConnectorReply,
@@ -18,7 +22,10 @@ from bot.services.support_connector_contracts import (
     SupportTicketContext,
 )
 from bot.services.support_connector_diagnostics import connection_diagnostics
-from bot.services.support_message_buttons import encode_support_buttons
+from bot.services.support_message_buttons import (
+    SUPPORT_MESSAGE_BUTTON_KINDS,
+    encode_support_buttons,
+)
 from bot.utils.mini_app_url import subscription_public_install_url
 from db.dal import support_dal, user_dal
 from db.models import Payment, Subscription, SupportTicket, SupportTicketMessage
@@ -234,6 +241,9 @@ async def get_ticket_context(
 
 
 def encode_reply_buttons(service: SupportService, buttons: list[MessageButtonInput]) -> str | None:
+    for button in buttons:
+        if button.kind not in SUPPORT_MESSAGE_BUTTON_KINDS:
+            raise MessageValidationError("button_kind_invalid", button.kind)
     return encode_support_buttons(
         resolve_message_buttons(
             buttons,

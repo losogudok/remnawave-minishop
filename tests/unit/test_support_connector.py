@@ -205,6 +205,27 @@ def test_connector_buttons_are_stored_and_part_of_idempotent_payload() -> None:
     scenario(run)
 
 
+def test_connector_rejects_giveaway_join_button_kind() -> None:
+    from bot.plugins.support_connector import MessageButtonInput
+    from bot.services.message_composition import MessageValidationError
+
+    async def run(_factory: Any, service: SupportService, ticket_id: int) -> None:
+        with pytest.raises(MessageValidationError) as exc_info:
+            await service.reply_from_connector(
+                ticket_id,
+                "Join giveaway",
+                expected_user_id=1,
+                expected_revision=1,
+                idempotency_key="giveaway-job",
+                source="example.connector",
+                author_label="Automated support",
+                buttons=[MessageButtonInput(kind="giveaway_join", label="Join")],
+            )
+        assert exc_info.value.code == "button_kind_invalid"
+
+    scenario(run)
+
+
 def test_device_projection_keeps_hwid_and_does_not_invent_last_connection() -> None:
     from bot.services.support_connector_diagnostics import project_panel_diagnostics
 

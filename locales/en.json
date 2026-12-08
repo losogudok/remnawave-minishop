@@ -4679,6 +4679,7 @@
   "admin_promo_owner_hint": "Issued for this customer",
   "admin_broadcast_button_kind_webapp_section": "Web app screen",
   "admin_broadcast_button_kind_giveaway_join": "Giveaway — join",
+  "admin_broadcast_button_giveaway_disabled_hint": "The giveaway is currently disabled in settings: tapping this button will tell users that it is inactive.",
   "admin_broadcast_button_section_select": "Select a screen",
   "admin_broadcast_button_section_home": "Home",
   "admin_broadcast_button_section_install": "Install",

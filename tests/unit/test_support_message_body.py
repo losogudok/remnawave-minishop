@@ -184,3 +184,7 @@ def test_stored_buttons_that_no_longer_parse_degrade_to_none():
     assert decode_support_buttons("not json") == []
     assert decode_support_buttons('[{"label": "x", "url": "", "kind": "url"}]') == []
     assert decode_support_buttons('[{"label": "x", "url": "https://x", "kind": "nope"}]') == []
+    assert (
+        decode_support_buttons('[{"label": "Join", "url": "https://x", "kind": "giveaway_join"}]')
+        == []
+    )

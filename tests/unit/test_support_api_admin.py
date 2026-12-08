@@ -1,6 +1,14 @@
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from typing import Any, cast
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from pydantic import ValidationError
 
+from bot.app.web.admin_api_impl import support as support_admin_module
 from bot.app.web.admin_api_impl.support import AdminTicketPatchPayload, AdminTicketReplyPayload
 
 
@@ -51,3 +59,45 @@ def test_admin_reply_payload_caps_the_number_of_buttons():
                 ],
             }
         )
+
+
+def test_admin_support_reply_route_rejects_giveaway_join_button() -> None:
+    @asynccontextmanager
+    async def session_factory() -> Any:
+        yield SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(user_id=77)))
+
+    class _Request:
+        content_type = "application/json"
+
+        def __init__(self) -> None:
+            self.match_info = {"id": "12"}
+            self.app: dict[str, Any] = {
+                "async_session_factory": session_factory,
+            }
+
+        async def json(self) -> dict[str, Any]:
+            return {
+                "body": "Hello",
+                "buttons": [{"kind": "giveaway_join", "label": "Join"}],
+            }
+
+    async def run() -> None:
+        with (
+            patch.object(support_admin_module, "_require_admin_user_id", return_value=1),
+            patch.object(
+                support_admin_module,
+                "_personalize_reply_body",
+                AsyncMock(return_value=("Hello", "ru")),
+            ),
+        ):
+            response = await support_admin_module.admin_support_ticket_reply_route(
+                cast(Any, _Request())
+            )
+        assert response.status == 400
+        assert json.loads(response.body) == {
+            "ok": False,
+            "error": "button_kind_invalid",
+            "message": "giveaway_join",
+        }
+
+    asyncio.run(run())

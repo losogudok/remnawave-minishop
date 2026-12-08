@@ -4,9 +4,17 @@ import { asBroadcastChannels } from "$lib/admin/stores/broadcastChannels";
 import { createBroadcastStore, type BroadcastStore } from "$lib/admin/stores/broadcastStore.svelte";
 import UserMessageComposerCard from "./UserMessageComposerCard.svelte";
 
-const context = vi.hoisted(() => ({ store: null as BroadcastStore | null }));
+const context = vi.hoisted(() => ({
+  store: null as BroadcastStore | null,
+  settingsStore: {
+    settingsSections: [] as { fields: { key: string; value?: unknown; default?: unknown }[] }[],
+    settingsLoading: false,
+    loadSettings: vi.fn(),
+  },
+}));
 vi.mock("$lib/admin/context", () => ({
   getBroadcastStore: () => context.store,
+  getSettingsStore: () => context.settingsStore,
   getAdminApi: () => vi.fn(),
   getAdminApiBlob: () => vi.fn(),
   getAdminTimeZone: () => "Europe/Moscow",
