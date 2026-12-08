@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+if TYPE_CHECKING:
+    from config.settings import Settings
 
 DEFAULT_APP_TIMEZONE = "Europe/Moscow"
 
@@ -17,15 +21,20 @@ def resolve_app_timezone(tz_name: str | None) -> ZoneInfo:
         raise ValueError(f"Invalid IANA timezone: {name!r}") from exc
 
 
-def app_timezone_name(settings: object | None = None) -> str:
+def app_timezone_name(settings: Settings | None = None) -> str:
     """Return the validated IANA timezone name configured in ``settings.APP_TIMEZONE``."""
-    raw = getattr(settings, "APP_TIMEZONE", None) if settings is not None else None
+    raw: str | None = None
+    if settings is not None:
+        try:
+            raw = settings.APP_TIMEZONE
+        except AttributeError:
+            raw = None
     name = str(raw or "").strip() or DEFAULT_APP_TIMEZONE
     resolve_app_timezone(name)
     return name
 
 
-def app_timezone(settings: object | None = None) -> ZoneInfo:
+def app_timezone(settings: Settings | None = None) -> ZoneInfo:
     """Return the ``ZoneInfo`` configured in ``settings.APP_TIMEZONE``."""
     return resolve_app_timezone(app_timezone_name(settings))
 

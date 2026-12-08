@@ -9,7 +9,7 @@
   import { Send } from "$components/ui/icons.js";
   import { onMount } from "svelte";
   import { Label } from "$components/ui/primitives.js";
-  import { AdminBadge, AdminButton, AdminSelect } from "$components/patterns/admin/index.js";
+  import { AdminButton, AdminSelect } from "$components/patterns/admin/index.js";
   import {
     formatTimeZoneBadge,
     parseZoneDateTimeMs,
@@ -353,7 +353,14 @@
           class="admin-field-label broadcast-control-panel broadcast-schedule-control"
           class:is-invalid={scheduleInvalid}
         >
-          <span>{at("broadcast_schedule_label", {}, "Send time")}</span>
+          <span class="broadcast-schedule-header">
+            <span>{at("broadcast_schedule_label", {}, "Send time")}</span>
+            <span
+              class="broadcast-schedule-tz"
+              title={formatTimeZoneBadge(appTimeZone, scheduleNow)}
+              >{formatTimeZoneBadge(appTimeZone, scheduleNow)}</span
+            >
+          </span>
           <div class="broadcast-schedule-row">
             <label class="broadcast-channel broadcast-schedule-toggle">
               <Checkbox
@@ -381,9 +388,6 @@
                   onValueChange={(value) =>
                     broadcastStore.updateField({ broadcastScheduledAt: value })}
                 />
-                <AdminBadge variant="muted"
-                  >{formatTimeZoneBadge(appTimeZone, scheduleNow)}</AdminBadge
-                >
               </div>
             {/if}
           </div>
@@ -651,6 +655,28 @@
     line-height: 1.25;
   }
 
+  .broadcast-schedule-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .broadcast-schedule-header > span:first-child {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .broadcast-schedule-tz {
+    font-weight: 500;
+    opacity: 0.85;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
   .broadcast-schedule-row {
     display: flex;
     gap: 8px;
@@ -665,16 +691,13 @@
 
   .broadcast-schedule-input {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
     min-width: 0;
     flex: 1 1 auto;
     animation: broadcast-schedule-input-in 0.16s ease-out both;
   }
 
   .broadcast-schedule-input :global(.date-input-shell) {
-    flex: 1 1 180px;
+    flex: 1 1 auto;
     min-width: 0;
   }
 
