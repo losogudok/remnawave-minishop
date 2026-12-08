@@ -12,10 +12,6 @@ if TYPE_CHECKING:
     from config.settings import Settings
 
 from .email_templates_common import (
-    _BG,
-    _BORDER,
-    _TEXT,
-    _TEXT_DIM,
     EmailContent,
     EmailInlineImage,
     _brand_title,
@@ -23,13 +19,14 @@ from .email_templates_common import (
     _email_content,
     _info_rows_html,
     _layout,
+    _message_box_html,
     _normalize_lang,
     _resolve_i18n,
     _t_html,
     _t_text,
     _telegram_html_to_email_html,
     _telegram_html_to_text,
-    _theme_accent,
+    _theme_palette,
 )
 
 
@@ -51,7 +48,7 @@ def render_user_notification(
 ) -> EmailContent:
     i18n = _resolve_i18n(i18n)
     lang = _normalize_lang(language_code, settings)
-    accent = _theme_accent(settings)
+    palette = _theme_palette(settings)
     brand = _brand_title(settings)
     safe_dashboard_url = (dashboard_url or "").strip()
     final_subject = (subject or "").strip() or _t_text(
@@ -65,15 +62,14 @@ def render_user_notification(
         "email_user_notification_cta",
     )
     footer = _t_html(i18n, lang, "email_footer_auto", brand=brand)
-    message_html = (
-        f'<div style="margin:0 0 16px 0;background:{_BG};border:1px solid {_BORDER};'
-        f"border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.55;color:{_TEXT};"
-        f'white-space:pre-wrap;">{_telegram_html_to_email_html(message_text)}</div>'
+    message_html = _message_box_html(
+        _telegram_html_to_email_html(message_text, palette=palette),
+        palette=palette,
     )
     body_parts = [message_html]
     if safe_dashboard_url:
         body_parts.append(
-            _cta_button_html(label=final_cta_label, url=safe_dashboard_url, accent=accent)
+            _cta_button_html(label=final_cta_label, url=safe_dashboard_url, palette=palette)
         )
 
     rendered = _layout(
@@ -84,7 +80,7 @@ def render_user_notification(
         intro_html=html.escape(final_intro),
         body_html="".join(body_parts),
         footer_html=footer,
-        accent=accent,
+        palette=palette,
     )
     text_lines = [final_subject, "", _telegram_html_to_text(message_text)]
     if safe_dashboard_url:
@@ -117,7 +113,7 @@ def render_broadcast_email(
     """
     i18n = _resolve_i18n(i18n)
     lang = _normalize_lang(language_code, settings)
-    accent = _theme_accent(settings)
+    palette = _theme_palette(settings)
     brand = _brand_title(settings)
     final_subject = (subject or "").strip() or _t_text(
         i18n, lang, "email_broadcast_default_subject"
@@ -125,10 +121,9 @@ def render_broadcast_email(
     intro = _t_text(i18n, lang, "email_broadcast_intro", brand=brand)
     footer = _t_html(i18n, lang, "email_footer_auto", brand=brand)
 
-    message_html = (
-        f'<div style="margin:0 0 16px 0;background:{_BG};border:1px solid {_BORDER};'
-        f"border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.55;color:{_TEXT};"
-        f'white-space:pre-wrap;">{_telegram_html_to_email_html(message_text)}</div>'
+    message_html = _message_box_html(
+        _telegram_html_to_email_html(message_text, palette=palette),
+        palette=palette,
     )
     body_parts = [message_html]
     if image is not None:
@@ -137,7 +132,7 @@ def render_broadcast_email(
         body_parts.append(
             f'<img src="cid:{safe_cid}" alt="{html.escape(image_alt, quote=True)}" '
             f'style="display:block;width:100%;height:auto;margin:0 0 16px 0;'
-            f'border-radius:14px;border:1px solid {_BORDER};" />'
+            f'border-radius:14px;border:1px solid {palette.border};" />'
         )
     for label, url in buttons:
         safe_url = (url or "").strip()
@@ -145,7 +140,7 @@ def render_broadcast_email(
             continue
         label_html, _ = email_button_label_parts(label)
         body_parts.append(
-            _cta_button_html(label=label, label_html=label_html, url=safe_url, accent=accent)
+            _cta_button_html(label=label, label_html=label_html, url=safe_url, palette=palette)
         )
 
     rendered = _layout(
@@ -156,7 +151,7 @@ def render_broadcast_email(
         intro_html=html.escape(intro),
         body_html="".join(body_parts),
         footer_html=footer,
-        accent=accent,
+        palette=palette,
     )
     text_lines = [final_subject, "", _telegram_html_to_text(message_text)]
     for label, url in buttons:
@@ -181,7 +176,7 @@ def render_subscription_expiring(
 ) -> EmailContent:
     i18n = _resolve_i18n(i18n)
     lang = _normalize_lang(language_code, settings)
-    accent = _theme_accent(settings)
+    palette = _theme_palette(settings)
     brand = _brand_title(settings)
     safe_dashboard_url = (dashboard_url or "").strip()
     days = max(0, int(days_left))
@@ -215,11 +210,13 @@ def render_subscription_expiring(
             _t_text(i18n, lang, "email_subscription_expiring_text_renew", url=safe_dashboard_url)
         )
 
-    body_parts = [_info_rows_html(rows)]
+    body_parts = [_info_rows_html(rows, palette=palette)]
     if safe_dashboard_url:
-        body_parts.append(_cta_button_html(label=cta_label, url=safe_dashboard_url, accent=accent))
+        body_parts.append(
+            _cta_button_html(label=cta_label, url=safe_dashboard_url, palette=palette)
+        )
     body_parts.append(
-        f'<p style="margin:6px 0 0 0;font-size:12px;line-height:1.55;color:{_TEXT_DIM};">{html.escape(note)}</p>'  # noqa: E501
+        f'<p style="margin:6px 0 0 0;font-size:12px;line-height:1.55;color:{palette.text_dim};">{html.escape(note)}</p>'  # noqa: E501
     )
 
     rendered = _layout(
@@ -230,7 +227,7 @@ def render_subscription_expiring(
         intro_html=html.escape(intro),
         body_html="".join(body_parts),
         footer_html=footer,
-        accent=accent,
+        palette=palette,
     )
     return _email_content(subject=subject, text="\n".join(text_lines), layout=rendered)
 
@@ -292,7 +289,7 @@ def render_subscription_lifecycle_notification(
 ) -> EmailContent:
     i18n = _resolve_i18n(i18n)
     lang = _normalize_lang(language_code, settings)
-    accent = _theme_accent(settings)
+    palette = _theme_palette(settings)
     brand = _brand_title(settings)
     safe_dashboard_url = (dashboard_url or "").strip()
     end_date = end_date_text or "—"
@@ -316,14 +313,12 @@ def render_subscription_lifecycle_notification(
     rows = [
         (_t_text(i18n, lang, "email_subscription_lifecycle_row_end_date"), end_date),
     ]
-    message_html = (
-        f'<div style="margin:0 0 16px 0;background:{_BG};border:1px solid {_BORDER};'
-        f"border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.55;color:{_TEXT};"
-        f'white-space:pre-wrap;">{html.escape(message_text or "")}</div>'
-    )
-    body_parts = [_info_rows_html(rows), message_html]
+    message_html = _message_box_html(html.escape(message_text or ""), palette=palette)
+    body_parts = [_info_rows_html(rows, palette=palette), message_html]
     if safe_dashboard_url:
-        body_parts.append(_cta_button_html(label=cta_label, url=safe_dashboard_url, accent=accent))
+        body_parts.append(
+            _cta_button_html(label=cta_label, url=safe_dashboard_url, palette=palette)
+        )
 
     rendered = _layout(
         settings=settings,
@@ -333,7 +328,7 @@ def render_subscription_lifecycle_notification(
         intro_html=html.escape(intro),
         body_html="".join(body_parts),
         footer_html=footer,
-        accent=accent,
+        palette=palette,
     )
 
     text_lines = [subject, "", message_text]

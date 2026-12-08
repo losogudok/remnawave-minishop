@@ -233,4 +233,5 @@ def add_user_email_preferences_footer(
             "email_unsubscribe_hint",
             "Choose which marketing and system emails you want to receive.",
         ),
+        settings=settings,
     )

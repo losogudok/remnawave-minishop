@@ -8,7 +8,6 @@ if TYPE_CHECKING:
     from config.settings import Settings
 
 from .email_templates_common import (
-    _TEXT_DIM,
     EmailContent,
     _brand_title,
     _cta_button_html,
@@ -21,7 +20,7 @@ from .email_templates_common import (
     _resolve_i18n,
     _t_html,
     _t_text,
-    _theme_accent,
+    _theme_palette,
 )
 
 
@@ -42,7 +41,7 @@ def render_payment_success(
 ) -> EmailContent:
     i18n = _resolve_i18n(i18n)
     lang = _normalize_lang(language_code, settings)
-    accent = _theme_accent(settings)
+    palette = _theme_palette(settings)
     brand = _brand_title(settings)
     sale_base = (sale_mode or "").split("@", 1)[0].split("|", 1)[0]
     is_traffic = sale_base in {
@@ -155,11 +154,13 @@ def render_payment_success(
             _t_text(i18n, lang, "email_payment_success_text_dashboard", url=safe_dashboard_url)
         )
 
-    body_parts = [_info_rows_html(rows)]
+    body_parts = [_info_rows_html(rows, palette=palette)]
     if safe_dashboard_url:
-        body_parts.append(_cta_button_html(label=cta_label, url=safe_dashboard_url, accent=accent))
+        body_parts.append(
+            _cta_button_html(label=cta_label, url=safe_dashboard_url, palette=palette)
+        )
     body_parts.append(
-        f'<p style="margin:6px 0 0 0;font-size:12px;line-height:1.55;color:{_TEXT_DIM};">{html.escape(footer_note)}</p>'  # noqa: E501
+        f'<p style="margin:6px 0 0 0;font-size:12px;line-height:1.55;color:{palette.text_dim};">{html.escape(footer_note)}</p>'  # noqa: E501
     )
 
     rendered = _layout(
@@ -170,6 +171,6 @@ def render_payment_success(
         intro_html=html.escape(intro),
         body_html="".join(body_parts),
         footer_html=footer,
-        accent=accent,
+        palette=palette,
     )
     return _email_content(subject=subject, text="\n".join(text_lines), layout=rendered)

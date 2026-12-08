@@ -8,7 +8,7 @@ from bot.services.email_templates_common import (
     _cta_button_html,
     _email_content,
     _layout,
-    _theme_accent,
+    _theme_palette,
 )
 from config.settings import Settings
 
@@ -20,6 +20,7 @@ def render_gift_email(
     language: str,
     link: str,
 ) -> EmailContent:
+    palette = _theme_palette(settings)
     title = i18n.gettext(language, "wa_gift_received_title")
     intro = i18n.gettext(language, "email_gift_intro")
     note = i18n.gettext(language, "wa_gift_link_private")
@@ -35,8 +36,9 @@ def render_gift_email(
             body_html=_cta_button_html(
                 label=i18n.gettext(language, "wa_gift_activate"),
                 url=link,
-                accent=_theme_accent(settings),
+                palette=palette,
             ),
             footer_html=html.escape(note),
+            palette=palette,
         ),
     )

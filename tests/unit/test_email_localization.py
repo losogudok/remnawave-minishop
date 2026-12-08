@@ -13,6 +13,7 @@ from bot.services import email_templates as email_templates_module
 from bot.services.email_templates import (
     EmailContent,
     render_account_merged,
+    render_broadcast_email,
     render_login_code,
     render_payment_success,
     render_subscription_expiring,
@@ -23,6 +24,9 @@ from bot.services.email_templates import (
     render_support_user_reply_admin,
     render_user_notification,
 )
+from bot.services.email_templates_common import add_email_preferences_footer
+from bot.services.email_theme_palette import _contrast_text_for_bg, _hex_to_rgba, _theme_palette
+from bot.services.gift_email import render_gift_email
 from config.webapp_themes_config import WebappThemesConfig
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -298,7 +302,198 @@ def test_email_templates_use_default_webapp_theme_accent():
 
     assert "color:#123abc" in content.html
     assert 'bgcolor="#123abc"' in content.html
+    assert "color:#ffffff;text-decoration:none;" in content.html
     assert "#00fe7a" not in content.html
+
+
+def test_email_templates_mirror_active_light_webapp_theme_and_contrast(tmp_path, monkeypatch):
+    uploads_dir = tmp_path / "uploads"
+    uploads_dir.mkdir()
+    filename = "logo-4444444444444444.png"
+    source = Image.new("RGBA", (24, 24), (0, 0, 0, 0))
+    for x in range(6, 18):
+        for y in range(6, 18):
+            source.putpixel((x, y), (255, 110, 0, 255))
+    (uploads_dir / filename).write_bytes(_image_bytes(source, "PNG"))
+    monkeypatch.setattr(email_templates_module, "_WEBAPP_UPLOADED_LOGO_DIR", uploads_dir)
+
+    catalog = WebappThemesConfig(
+        default_theme="dark",
+        themes=[
+            {
+                "key": "dark",
+                "enabled": True,
+                "default": True,
+                "active_variant": "light",
+                "tokens": {
+                    "color_scheme": "light",
+                    "accent": "#0032a8",
+                    "accent_contrast": "#ffffff",
+                    "bg": "#F4F5F7",
+                    "panel": "#FFFFFF",
+                    "panel_2": "#EAECEF",
+                    "border": "rgba(15, 16, 21, 0.08)",
+                    "border_strong": "rgba(15, 16, 21, 0.18)",
+                    "text": "#0F1015",
+                    "muted": "#4B5563",
+                    "dim": "#64748B",
+                },
+            }
+        ],
+    )
+    settings = _settings("ru", webapp_themes_catalog=catalog, primary_color="#00fe7a")
+    settings.WEBAPP_LOGO_URL = f"/webapp-uploaded-logo/{filename}"
+
+    content = render_broadcast_email(
+        settings,
+        language_code="ru",
+        subject="Помочь подключить VPN?",
+        message_text=(
+            'Откройте <a href="https://example.com/install">инструкцию</a> '
+            "и примените <code>SECONDCHANCE</code>."
+        ),
+        buttons=[("Инструкция по установке", "https://example.com/install")],
+        i18n=_i18n("ru"),
+    )
+    content = add_email_preferences_footer(
+        content,
+        url="https://example.com/unsubscribe?token=abc",
+        label="Настроить уведомления",
+        hint="Вы можете изменить настройки писем.",
+        settings=settings,
+    )
+
+    assert '<meta name="color-scheme" content="light">' in content.html
+    assert "background:#f4f5f7;" in content.html
+    assert "background:#ffffff;" in content.html
+    assert "color:#0f1015;" in content.html
+    assert "color:#0032a8;" in content.html
+    assert 'bgcolor="#0032a8"' in content.html
+    assert "color:#ffffff;text-decoration:none;" in content.html
+    assert 'style="color:#0032a8;text-decoration:underline;"' in content.html
+    assert "background:#eaecef;color:#0f1015;" in content.html
+    assert "rgba(" not in content.html
+    assert "#05070a" not in content.html
+    assert "#0e1116" not in content.html
+
+    assert len(content.inline_images) == 1
+    with Image.open(BytesIO(content.inline_images[0].data)) as converted:
+        assert converted.getpixel((0, 0)) == (255, 255, 255)
+        assert converted.getpixel((64, 64)) == (255, 110, 0)
+
+
+def test_email_cta_contrast_guards_primary_override_and_midtone_accents():
+    light_catalog = WebappThemesConfig(
+        default_theme="dark",
+        themes=[
+            {
+                "key": "dark",
+                "enabled": True,
+                "default": True,
+                "use_primary_accent": True,
+                "active_variant": "light",
+                "tokens": {
+                    "color_scheme": "light",
+                    "bg": "#F4F5F7",
+                    "panel": "#FFFFFF",
+                    "accent_contrast": "#ffffff",
+                },
+            }
+        ],
+    )
+    light_palette = _theme_palette(
+        _settings("en", webapp_themes_catalog=light_catalog, primary_color="#00fe7a")
+    )
+    assert light_palette.accent == "#00fe7a"
+    assert light_palette.accent_contrast == "#05070a"
+
+    dark_catalog = WebappThemesConfig(
+        default_theme="dark",
+        themes=[
+            {
+                "key": "dark",
+                "enabled": True,
+                "default": True,
+                "use_primary_accent": True,
+                "active_variant": "dark",
+                "tokens": {
+                    "color_scheme": "dark",
+                    "bg": "#0F1015",
+                    "panel": "#16181F",
+                    "accent_contrast": "#03100a",
+                },
+            }
+        ],
+    )
+    dark_palette = _theme_palette(
+        _settings("en", webapp_themes_catalog=dark_catalog, primary_color="#0032a8")
+    )
+    assert dark_palette.accent == "#0032a8"
+    assert dark_palette.accent_contrast == "#ffffff"
+
+    assert _contrast_text_for_bg("#ff6e00") == "#05070a"
+
+
+def test_email_palette_composites_alpha_hex_and_handles_invalid_hex_safely():
+    catalog = WebappThemesConfig(
+        default_theme="alpha",
+        themes=[
+            {
+                "key": "alpha",
+                "enabled": True,
+                "default": True,
+                "tokens": {
+                    "color_scheme": "light",
+                    "bg": "#F4F5F7",
+                    "panel": "#FFFFFF",
+                    "accent": "#0032a880",
+                    "border": "#0f101514",
+                    "border_strong": "#0004",
+                },
+            }
+        ],
+    )
+    palette = _theme_palette(
+        _settings("en", webapp_themes_catalog=catalog, primary_color="#00fe7a")
+    )
+    assert palette.accent == "#7f98d3"
+    assert palette.border == "#ececed"
+    assert palette.border_strong == "#bbbbbb"
+    assert _hex_to_rgba("zzzzzz") == (0, 0, 0, 255)
+
+
+def test_gift_email_mirrors_active_light_webapp_theme():
+    catalog = WebappThemesConfig(
+        default_theme="dark",
+        themes=[
+            {
+                "key": "dark",
+                "enabled": True,
+                "default": True,
+                "active_variant": "light",
+                "tokens": {
+                    "color_scheme": "light",
+                    "accent": "#0032a8",
+                    "accent_contrast": "#ffffff",
+                    "bg": "#F4F5F7",
+                    "panel": "#FFFFFF",
+                    "text": "#0F1015",
+                },
+            }
+        ],
+    )
+    settings = _settings("en", webapp_themes_catalog=catalog, primary_color="#00fe7a")
+    content = render_gift_email(
+        settings,
+        _i18n("en"),
+        language="en",
+        link="https://app.example.com/gift/token",
+    )
+    assert '<meta name="color-scheme" content="light">' in content.html
+    assert "background:#f4f5f7;" in content.html
+    assert "background:#ffffff;" in content.html
+    assert 'bgcolor="#0032a8"' in content.html
+    assert "color:#ffffff;text-decoration:none;" in content.html
 
 
 def test_uploaded_webapp_logo_is_embedded_inline(tmp_path, monkeypatch):
