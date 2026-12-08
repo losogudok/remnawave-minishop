@@ -6,7 +6,7 @@ import csv
 import io
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
@@ -42,6 +42,7 @@ NON_PAID_PROVIDERS = frozenset(
 )
 AccessStatus = Literal["paid", "trial", "bonus", "none"]
 ChannelVerifiedState = Literal["true", "false", "not_configured"]
+MOSCOW_TZ = timezone(timedelta(hours=3))
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -50,15 +51,20 @@ def _utc(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-def _parse_iso_dt(raw: str | None) -> datetime | None:
+def _parse_iso_dt(raw: str | None, *, end_of_day: bool = False) -> datetime | None:
     text = (raw or "").strip()
     if not text:
         return None
+    is_date_only = len(text) == 10 and "T" not in text and "t" not in text and " " not in text
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return _utc(parsed)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=MOSCOW_TZ)
+    if end_of_day and is_date_only:
+        parsed = parsed.replace(hour=23, minute=59, second=59, microsecond=999999)
+    return parsed.astimezone(UTC)
 
 
 def _sale_mode_base(raw: str | None) -> str:
@@ -84,7 +90,7 @@ def giveaway_slug(settings: Settings) -> str:
 def parse_giveaway_window(settings: Settings) -> tuple[datetime | None, datetime | None]:
     return (
         _parse_iso_dt(settings.GIVEAWAY_STARTS_AT),
-        _parse_iso_dt(settings.GIVEAWAY_ENDS_AT),
+        _parse_iso_dt(settings.GIVEAWAY_ENDS_AT, end_of_day=True),
     )
 
 
@@ -119,6 +125,11 @@ def mask_participant(username: str | None, telegram_id: int | None, user_id: int
     if len(ident) <= 4:
         return f"ID ***{ident[-2:]}"
     return f"ID ***{ident[-4:]}"
+
+
+def _log_matches_slug(content: str | None, slug: str) -> bool:
+    expected = f"slug={slug}"
+    return expected in (content or "").split()
 
 
 def _parse_channel_verified_from_log(content: str | None) -> bool | None:
@@ -173,19 +184,30 @@ async def record_giveaway_join(
     telegram_username: str | None = None,
     telegram_first_name: str | None = None,
 ) -> tuple[datetime, bool]:
-    existing = (
-        await session.execute(
-            select(MessageLog)
-            .where(
-                MessageLog.user_id == user.user_id,
-                MessageLog.event_type == GIVEAWAY_EVENT_TYPE,
-                MessageLog.content.contains(f"slug={slug}"),
+    candidates = list(
+        (
+            await session.execute(
+                select(MessageLog)
+                .where(
+                    MessageLog.user_id == user.user_id,
+                    MessageLog.event_type == GIVEAWAY_EVENT_TYPE,
+                    MessageLog.content.contains(f"slug={slug}"),
+                )
+                .order_by(MessageLog.timestamp.asc(), MessageLog.log_id.asc())
             )
-            .order_by(MessageLog.timestamp.asc(), MessageLog.log_id.asc())
-            .limit(1)
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .all()
+    )
+    existing = next((log for log in candidates if _log_matches_slug(log.content, slug)), None)
     if existing is not None:
+        if (
+            channel_verified == "true"
+            and _parse_channel_verified_from_log(existing.content) is not True
+        ):
+            tg_id = int(user.telegram_id) if user.telegram_id is not None else 0
+            existing.content = f"slug={slug} telegram_id={tg_id} channel_verified=true"
+            await session.commit()
         existing_ts = _utc(existing.timestamp) or datetime.now(UTC)
         return existing_ts, True
 
@@ -203,9 +225,12 @@ async def record_giveaway_join(
             "event_type": GIVEAWAY_EVENT_TYPE,
             "content": (f"slug={slug} telegram_id={tg_id} channel_verified={channel_verified}"),
             "is_admin_event": False,
+            "timestamp": datetime.now(UTC),
         },
     )
-    created_ts = _utc(created.timestamp) if created is not None else None
+    if created is None:
+        raise RuntimeError("Failed to record giveaway participation")
+    created_ts = _utc(created.timestamp)
     return created_ts or datetime.now(UTC), False
 
 
@@ -479,8 +504,9 @@ async def get_user_giveaway_status(
     min_xtr = Decimal(str(settings.GIVEAWAY_MIN_PAYMENT_XTR))
     uid = int(user.user_id)
 
-    join_logs = list(
-        (
+    join_logs = [
+        log
+        for log in (
             await session.execute(
                 select(MessageLog)
                 .where(
@@ -493,14 +519,12 @@ async def get_user_giveaway_status(
         )
         .scalars()
         .all()
-    )
-    in_window_logs = [
-        log for log in join_logs if _in_window(log.timestamp, starts_at, ends_at)
-    ] or join_logs
-    joined = bool(in_window_logs)
-    joined_at = _utc(in_window_logs[0].timestamp) if in_window_logs else None
+        if _log_matches_slug(log.content, slug)
+    ]
+    joined = bool(join_logs)
+    joined_at = _utc(join_logs[0].timestamp) if join_logs else None
     channel_verified: bool | None = None
-    for log in in_window_logs:
+    for log in join_logs:
         parsed = _parse_channel_verified_from_log(log.content)
         if parsed is True:
             channel_verified = True
@@ -613,11 +637,9 @@ async def get_admin_giveaway_overview(
 
     confirmations: dict[int, tuple[datetime, bool | None]] = {}
     for log in logs:
-        if log.user_id is None:
+        if log.user_id is None or not _log_matches_slug(log.content, slug):
             continue
-        ts = _utc(log.timestamp)
-        if ts is None or not _in_window(ts, starts_at, ends_at):
-            continue
+        ts = _utc(log.timestamp) or current_time
         uid = int(log.user_id)
         parsed_ver = _parse_channel_verified_from_log(log.content)
         if uid not in confirmations:

@@ -51,22 +51,28 @@ GIVEAWAY_SETTINGS_FIELDS: list[SettingField] = [
     ),
     SettingField(
         "GIVEAWAY_STARTS_AT",
-        "string",
+        "datetime",
         "general",
-        "Giveaway start (ISO-8601 UTC)",
-        "Start timestamp for counting qualifying payments and invited friends.",
-        placeholder="2026-05-01T00:00:00Z",
+        "Giveaway start (MSK, UTC+3)",
+        (
+            "Start date and time in Moscow time (UTC+3) for counting qualifying "
+            "payments and invited friends."
+        ),
+        placeholder="2026-05-01T00:00:00+03:00",
         allow_empty=True,
         i18n_label_key="admin_settings_field_giveaway_starts_at_label",
         i18n_description_key="admin_settings_field_giveaway_starts_at_description",
     ),
     SettingField(
         "GIVEAWAY_ENDS_AT",
-        "string",
+        "datetime",
         "general",
-        "Giveaway end (ISO-8601 UTC)",
-        "End timestamp for counting qualifying payments and invited friends.",
-        placeholder="2026-05-15T23:59:59Z",
+        "Giveaway end (MSK, UTC+3)",
+        (
+            "End date and time in Moscow time (UTC+3) for counting qualifying "
+            "payments and invited friends."
+        ),
+        placeholder="2026-05-15T23:59:00+03:00",
         allow_empty=True,
         i18n_label_key="admin_settings_field_giveaway_ends_at_label",
         i18n_description_key="admin_settings_field_giveaway_ends_at_description",

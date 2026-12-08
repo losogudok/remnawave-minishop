@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { ColorInput, FileInput, Input, Textarea } from "$components/ui/index.js";
+  import { ColorInput, DateInput, FileInput, Input, Textarea } from "$components/ui/index.js";
   import {
     Check,
     Copy,
@@ -31,6 +31,11 @@
   import { getAdminApi, getSettingsStore } from "$lib/admin/context";
   import { createTelegramMenuSettingsAdapter } from "./telegramMenuSettings";
   import ProgramSettingsSections from "./marketing/ProgramSettingsSections.svelte";
+  import {
+    fromMoscowDateInputValue,
+    moscowNowDateInputValue,
+    toMoscowDateInputValue,
+  } from "$lib/admin/moscowDateTime";
   import {
     groupSectionFields,
     semanticFieldGroups,
@@ -549,6 +554,20 @@
             placeholder={fieldPlaceholderText(field) || at("select", {}, "Select")}
             onValueChange={fieldSelectHandler(field)}
           />
+        {:else if field.type === "datetime"}
+          <div class="admin-setting-datetime">
+            <DateInput
+              withTime
+              value={toMoscowDateInputValue(fieldTextValue(field))}
+              placeholderValue={moscowNowDateInputValue()}
+              ariaLabel={fieldLabelText(field)}
+              locale={at("calendar_locale", {}, "en")}
+              clearLabel={at("clear_date", {}, "Clear date")}
+              onValueChange={(value) => markFieldDirty(field.key, fromMoscowDateInputValue(value))}
+            />
+            <AdminBadge variant="muted">{at("settings_timezone_msk", {}, "MSK (UTC+3)")}</AdminBadge
+            >
+          </div>
         {:else if field.type === "int" || field.type === "float"}
           <Input
             class="input"
@@ -883,5 +902,19 @@
 
   .admin-setting--full-width .admin-setting-control {
     width: 100%;
+  }
+
+  .admin-setting-datetime {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 220px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .admin-setting-datetime :global(.date-input-shell) {
+    flex: 1 1 180px;
+    min-width: 0;
   }
 </style>

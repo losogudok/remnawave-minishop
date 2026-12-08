@@ -555,3 +555,172 @@ def test_giveaway_classifies_referral_and_gift_providers_as_bonus() -> None:
                 assert status.total_tickets == 1
 
     asyncio.run(run())
+
+
+def test_admin_overview_includes_participants_confirmed_outside_payment_window() -> None:
+    async def run() -> None:
+        now = datetime(2026, 5, 10, 12, 0, tzinfo=UTC)
+        cfg = _settings(
+            GIVEAWAY_ENABLED=True,
+            GIVEAWAY_SLUG="giveaway",
+            GIVEAWAY_STARTS_AT="2026-05-01T00:00:00Z",
+            GIVEAWAY_ENDS_AT="2026-05-15",
+            GIVEAWAY_MIN_PAYMENT_RUB=199.0,
+        )
+
+        async with _sqlite_session() as session:
+            early_user = User(
+                user_id=301,
+                telegram_id=300001,
+                username="early_bird",
+                registration_date=datetime(2026, 4, 20, tzinfo=UTC),
+            )
+            other_slug_user = User(
+                user_id=302,
+                telegram_id=300002,
+                username="other_campaign",
+                registration_date=datetime(2026, 5, 2, tzinfo=UTC),
+            )
+            session.add_all([early_user, other_slug_user])
+            await session.flush()
+            session.add_all(
+                [
+                    Subscription(
+                        user_id=301,
+                        panel_user_uuid="p-301",
+                        start_date=datetime(2026, 4, 20, tzinfo=UTC),
+                        end_date=datetime(2026, 6, 20, tzinfo=UTC),
+                        is_active=True,
+                        provider="yookassa",
+                        tariff_key="standard",
+                    ),
+                    # Payment made on the date-only GIVEAWAY_ENDS_AT day must still qualify.
+                    Payment(
+                        user_id=301,
+                        provider="yookassa",
+                        amount=199.0,
+                        currency="RUB",
+                        status="succeeded",
+                        sale_mode="subscription@standard|d30",
+                        tariff_key="standard",
+                        created_at=datetime(2026, 5, 15, 18, 30, tzinfo=UTC),
+                    ),
+                ]
+            )
+            await session.commit()
+
+            await record_giveaway_join(
+                session, early_user, slug="giveaway", channel_verified="not_configured"
+            )
+            await record_giveaway_join(
+                session, other_slug_user, slug="giveaway-2", channel_verified="not_configured"
+            )
+            logs = (await session.execute(select(MessageLog))).scalars().all()
+            # Simulate confirmation recorded before GIVEAWAY_STARTS_AT.
+            for log in logs:
+                log.timestamp = datetime(2026, 4, 25, 10, 0, tzinfo=UTC)
+            await session.commit()
+
+            user_status = await get_user_giveaway_status(session, cfg, early_user, now=now)
+            assert user_status.joined is True
+            assert user_status.eligible is True
+            assert user_status.payment_tickets == 3
+            assert user_status.total_tickets == 4
+
+            overview = await get_admin_giveaway_overview(session, cfg, now=now)
+            assert overview.confirmations_total == 1
+            assert overview.eligible_participants == 1
+            assert [p.user_id for p in overview.participants] == [301]
+            assert overview.participants[0].total_tickets == 4
+
+    asyncio.run(run())
+
+
+def test_giveaway_join_upgrades_channel_verification_on_recheck() -> None:
+    async def run() -> None:
+        now = datetime(2026, 5, 10, 12, 0, tzinfo=UTC)
+        cfg = _settings(
+            GIVEAWAY_ENABLED=True,
+            GIVEAWAY_SLUG="giveaway-ym",
+            GIVEAWAY_CHANNEL_CHAT_ID="@mrfreemanvpn",
+        )
+
+        async with _sqlite_session() as session:
+            user = User(user_id=401, telegram_id=400001, username="recheck_user")
+            session.add(user)
+            await session.flush()
+            session.add(
+                Subscription(
+                    user_id=401,
+                    panel_user_uuid="p-401",
+                    start_date=now - timedelta(days=1),
+                    end_date=now + timedelta(days=10),
+                    is_active=True,
+                    provider="yookassa",
+                    tariff_key="standard",
+                )
+            )
+            await session.commit()
+
+            await record_giveaway_join(
+                session, user, slug="giveaway-ym", channel_verified="not_configured"
+            )
+            before = await get_admin_giveaway_overview(session, cfg, now=now)
+            assert before.participants[0].eligible is False
+            assert before.participants[0].disqualification_reason == "channel_not_verified"
+
+            _, already_joined = await record_giveaway_join(
+                session, user, slug="giveaway-ym", channel_verified="true"
+            )
+            assert already_joined is True
+            after = await get_admin_giveaway_overview(session, cfg, now=now)
+            assert after.participants[0].eligible is True
+            assert after.participants[0].channel_verified is True
+
+    asyncio.run(run())
+
+
+def test_worker_runtime_settings_refresh_includes_giveaway_keys() -> None:
+    from unittest.mock import patch
+
+    from bot.app.web.admin_settings_manifest import coerce_value, get_field_by_key
+    from bot.middlewares.telegram_menu_settings import TelegramMenuSettingsMiddleware
+    from bot.services.giveaway_service import parse_giveaway_window
+    from bot.services.settings_override_service import outbound_runtime_setting_keys
+    from config.settings_giveaway import GIVEAWAY_SETTING_KEYS
+
+    assert outbound_runtime_setting_keys() >= GIVEAWAY_SETTING_KEYS
+
+    starts_at, ends_at = parse_giveaway_window(
+        _settings(
+            GIVEAWAY_STARTS_AT="2026-05-01T03:00:00+03:00",
+            GIVEAWAY_ENDS_AT="2026-05-15",
+        )
+    )
+    assert starts_at == datetime(2026, 5, 1, 0, 0, tzinfo=UTC)
+    assert ends_at == datetime(2026, 5, 15, 20, 59, 59, 999999, tzinfo=UTC)
+
+    naive_start, _ = parse_giveaway_window(_settings(GIVEAWAY_STARTS_AT="2026-05-01T12:30"))
+    assert naive_start == datetime(2026, 5, 1, 9, 30, tzinfo=UTC)
+
+    start_field = get_field_by_key("GIVEAWAY_STARTS_AT")
+    assert start_field is not None
+    assert start_field.type == "datetime"
+    assert coerce_value(start_field, "2026-05-01T12:30") == "2026-05-01T12:30:00+03:00"
+    assert coerce_value(start_field, "2026-05-01T09:30:00Z") == "2026-05-01T12:30:00+03:00"
+    assert coerce_value(start_field, "") == ""
+
+    async def run() -> None:
+        cfg = _settings()
+        handler = AsyncMock(return_value="ok")
+        with patch(
+            "bot.middlewares.telegram_menu_settings.refresh_overrides_from_db",
+            AsyncMock(),
+        ) as refresh:
+            await TelegramMenuSettingsMiddleware(cfg, cast(Any, object()))(
+                handler, cast(Any, object()), {}
+            )
+        assert refresh.await_args is not None
+        assert refresh.await_args.kwargs["keys"] >= GIVEAWAY_SETTING_KEYS
+
+    asyncio.run(run())

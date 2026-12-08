@@ -9,6 +9,7 @@ the API, even by an admin.
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 from math import isfinite
 from typing import Any
 
@@ -163,6 +164,20 @@ def coerce_value(field: SettingField, raw: Any) -> Any:
                 "SERVER_STATUS_KUMA_URL: published /status/<slug> URL expected"
             ) from exc
         return str(raw).strip()
+
+    if field.type == "datetime":
+        text = str(raw).strip()
+        try:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"{field.key}: valid ISO-8601 datetime expected") from exc
+        moscow_tz = timezone(timedelta(hours=3))
+        normalized_dt = (
+            parsed.replace(tzinfo=moscow_tz)
+            if parsed.tzinfo is None
+            else parsed.astimezone(moscow_tz)
+        )
+        return normalized_dt.isoformat()
 
     if isinstance(raw, str):
         string_value = raw.strip()

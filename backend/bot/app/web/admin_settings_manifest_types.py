@@ -8,7 +8,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class SettingField:
     key: str
-    # string | int | float | bool | text | url | color | icon | json | menu_buttons
+    # string | int | float | bool | text | url | color | icon | json | datetime | menu_buttons
     type: str
     section: str
     label: str

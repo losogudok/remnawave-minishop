@@ -479,8 +479,9 @@ async def refresh_overrides_from_db(
 
 
 def outbound_runtime_setting_keys() -> set[str]:
-    """Keep delivery and payment settings consistent in the separate worker process."""
+    """Keep delivery, payment, and giveaway settings consistent in the separate worker process."""
     from bot.payment_providers import find_manifest_owner
+    from config.settings_giveaway import GIVEAWAY_SETTING_KEYS
 
     keys = {
         "PARTNER_BALANCE_PAYMENT_ENABLED",
@@ -488,6 +489,7 @@ def outbound_runtime_setting_keys() -> set[str]:
         "USER_BALANCE_CURRENCY",
         "USER_BALANCE_ENABLED",
         "USER_BALANCE_RECURRING_ENABLED",
+        *GIVEAWAY_SETTING_KEYS,
     }
     for key in manifest_keys():
         owner = find_manifest_owner(key)

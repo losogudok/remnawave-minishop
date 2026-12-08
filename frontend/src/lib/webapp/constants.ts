@@ -164,9 +164,11 @@ export const ADMIN_SECTIONS = new Set([
   "stats",
   "users",
   "payments",
+  "gifts",
   "promos",
   "partners",
   "ads",
+  "giveaway",
   "broadcast",
   "logs",
   "vpn_blocks",
@@ -175,6 +177,8 @@ export const ADMIN_SECTIONS = new Set([
   "appearance",
   "translations",
   "backups",
+  "documents",
+  "plugins",
   "settings",
 ]);
 export const TELEGRAM_WEBAPP_SCRIPT_URL = "https://telegram.org/js/telegram-web-app.js?63";

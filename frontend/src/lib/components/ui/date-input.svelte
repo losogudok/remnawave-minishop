@@ -12,6 +12,7 @@
     withTime = false,
     disabled = false,
     min = "",
+    placeholderValue = "",
     id = undefined,
     class: className = "",
     invalid = false,
@@ -26,6 +27,7 @@
     withTime?: boolean;
     disabled?: boolean;
     min?: string;
+    placeholderValue?: string;
     id?: string;
     class?: string;
     invalid?: boolean;
@@ -45,6 +47,13 @@
   }
   const date = $derived(parseValue(value));
   const minimumDate = $derived(parseValue(min));
+  const resolvedPlaceholder = $derived.by(() => {
+    if (placeholderValue) {
+      const parsed = parseValue(placeholderValue);
+      if (parsed) return parsed;
+    }
+    return withTime ? localPlaceholder() : undefined;
+  });
   function localPlaceholder(): DateValue {
     const now = new Date();
     const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
@@ -59,7 +68,7 @@
 <DatePicker.Root
   value={date}
   minValue={minimumDate}
-  placeholder={withTime ? localPlaceholder() : undefined}
+  placeholder={resolvedPlaceholder}
   onValueChange={update}
   bind:open
   {disabled}
