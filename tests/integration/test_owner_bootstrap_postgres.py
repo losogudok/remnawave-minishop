@@ -15,6 +15,7 @@ from bot.services.account_roles import bootstrap_configured_owner, bootstrap_own
 from db.auth_models import AccountAlias, AccountRole, AccountRoleEvent, UserEmailAddress
 from db.dal.user_delete_dal import delete_user_and_relations
 from db.models import Base, User
+from db.vpn_block_report_models import VpnBlockReport
 
 DATABASE_URL = os.environ.get("CORE_PERFORMANCE_TEST_DATABASE_URL", "")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="Disposable PostgreSQL URL is required")
@@ -213,5 +214,25 @@ def test_delete_account_cleans_roles_aliases_and_retains_other_accounts_history(
             aliases = (await session.execute(select(AccountAlias))).scalars().all()
             assert [(alias.old_user_id, alias.new_user_id) for alias in aliases] == [(100, 2)]
             assert not await delete_user_and_relations(session, 1)
+
+    run_scenario(scenario)
+
+
+def test_delete_account_removes_owned_vpn_diagnostics_and_preserves_other_users() -> None:
+    async def scenario(factory: Any) -> None:
+        async with factory() as session:
+            session.add_all(
+                [
+                    VpnBlockReport(id="a" * 32, user_id=1, operator_name="Private carrier"),
+                    VpnBlockReport(id="b" * 32, user_id=2, operator_name="Other carrier"),
+                ]
+            )
+            await session.commit()
+        async with factory() as session:
+            assert await delete_user_and_relations(session, 1)
+            await session.commit()
+        async with factory() as session:
+            remaining = (await session.execute(select(VpnBlockReport))).scalars().all()
+            assert [(row.user_id, row.operator_name) for row in remaining] == [(2, "Other carrier")]
 
     run_scenario(scenario)
