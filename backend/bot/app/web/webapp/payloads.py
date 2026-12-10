@@ -175,7 +175,7 @@ class WebAppPaymentCreatePayload(BaseModel):
     description: LongTextString | None = None
     comment: LongTextString | None = None
     note: LongTextString | None = None
-    return_target: Literal["android_app"] | None = None
+    return_target: Literal["android_app", "android_play_app"] | None = None
 
 
 class WebAppBalanceTopupPayload(BaseModel):

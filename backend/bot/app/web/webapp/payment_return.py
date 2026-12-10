@@ -20,6 +20,10 @@ from .common import _normalize_language
 PAYMENT_RETURN_PATH = "/payment-return"
 ANDROID_ASSETLINKS_PATH = "/.well-known/assetlinks.json"
 ANDROID_APP_RETURN_TARGET = "android_app"
+ANDROID_PLAY_APP_RETURN_TARGET = "android_play_app"
+_ALLOWED_ANDROID_RETURN_TARGETS = frozenset(
+    {ANDROID_APP_RETURN_TARGET, ANDROID_PLAY_APP_RETURN_TARGET}
+)
 ANDROID_DEFAULT_PACKAGE_NAME = "com.freemanvpn.android"
 ANDROID_PAYMENT_RETURN_SCHEME = "freemanvpn"
 ANDROID_PAYMENT_RETURN_HOST = "payment-return"
@@ -54,6 +58,13 @@ def normalize_android_package_name(raw: str | None) -> str:
     return ANDROID_DEFAULT_PACKAGE_NAME
 
 
+def normalize_optional_android_package_name(raw: str | None) -> str | None:
+    candidate = str(raw or "").strip()
+    if candidate and _PACKAGE_NAME_RE.fullmatch(candidate):
+        return candidate
+    return None
+
+
 def parse_sha256_cert_fingerprints(raw: str | None) -> list[str]:
     """Parse comma/newline/whitespace-separated SHA-256 cert fingerprints."""
     text = str(raw or "").strip()
@@ -85,11 +96,12 @@ def resolve_payment_return_url(
 ) -> str | None:
     """Resolve an allowlisted HTTPS return URL for native-app checkouts.
 
-    Only explicitly allowlisted targets (currently ``android_app``) resolve to
-    an override URL on this backend's own origin; arbitrary client URLs are
-    never accepted.
+    Only explicitly allowlisted targets (``android_app`` and ``android_play_app``)
+    resolve to an override URL on this backend's own origin; arbitrary client URLs
+    are never accepted.
     """
-    if str(return_target or "").strip().lower() != ANDROID_APP_RETURN_TARGET:
+    normalized_target = str(return_target or "").strip().lower()
+    if normalized_target not in _ALLOWED_ANDROID_RETURN_TARGETS:
         return None
     base_url = _public_webapp_base_url(settings, request).strip().rstrip("/")
     parsed = urlsplit(base_url)
@@ -97,9 +109,7 @@ def resolve_payment_return_url(
         return None
     if parsed.username or parsed.password:
         return None
-    return (
-        f"{parsed.scheme}://{parsed.netloc}{PAYMENT_RETURN_PATH}?target={ANDROID_APP_RETURN_TARGET}"
-    )
+    return f"{parsed.scheme}://{parsed.netloc}{PAYMENT_RETURN_PATH}?target={normalized_target}"
 
 
 def _payment_return_i18n_payload(request: web.Request, lang: str) -> dict[str, str]:
@@ -137,15 +147,35 @@ def _request_language(request: web.Request, settings: Settings) -> str:
     return _normalize_language(settings.DEFAULT_LANGUAGE)
 
 
+def _collect_assetlink_targets(settings: Settings) -> list[tuple[str, list[str]]]:
+    """Collect configured (package_name, sha256_fingerprints) entries for assetlinks.json."""
+    by_package: dict[str, list[str]] = {}
+    candidates = [
+        (
+            normalize_android_package_name(settings.ANDROID_APP_LINK_PACKAGE_NAME),
+            parse_sha256_cert_fingerprints(settings.ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS),
+        ),
+        (
+            normalize_optional_android_package_name(settings.ANDROID_PLAY_APP_LINK_PACKAGE_NAME),
+            parse_sha256_cert_fingerprints(settings.ANDROID_PLAY_APP_LINK_SHA256_CERT_FINGERPRINTS),
+        ),
+    ]
+    for package_name, fingerprints in candidates:
+        if not package_name or not fingerprints:
+            continue
+        existing = by_package.setdefault(package_name, [])
+        for fp in fingerprints:
+            if fp not in existing:
+                existing.append(fp)
+    return list(by_package.items())
+
+
 async def android_assetlinks_route(request: web.Request) -> web.Response:
     """Serve Android Digital Asset Links for App Link verification."""
     settings: Settings = get_settings(request)
-    fingerprints = parse_sha256_cert_fingerprints(
-        settings.ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS
-    )
-    if not fingerprints:
+    targets = _collect_assetlink_targets(settings)
+    if not targets:
         raise web.HTTPNotFound(text="assetlinks_not_configured")
-    package_name = normalize_android_package_name(settings.ANDROID_APP_LINK_PACKAGE_NAME)
     payload = [
         {
             "relation": ["delegate_permission/common.handle_all_urls"],
@@ -155,6 +185,7 @@ async def android_assetlinks_route(request: web.Request) -> web.Response:
                 "sha256_cert_fingerprints": fingerprints,
             },
         }
+        for package_name, fingerprints in targets
     ]
     response = web.Response(
         text=json.dumps(payload, separators=(",", ":")),
@@ -163,6 +194,26 @@ async def android_assetlinks_route(request: web.Request) -> web.Response:
     )
     response.headers["Cache-Control"] = "public, max-age=300"
     return response
+
+
+def _resolve_return_intent_url(request: web.Request, settings: Settings) -> str:
+    query = getattr(request, "query", {}) or {}
+    target = str(query.get("target") or "").strip().lower()
+    direct_package = normalize_android_package_name(settings.ANDROID_APP_LINK_PACKAGE_NAME)
+    play_package = normalize_optional_android_package_name(
+        settings.ANDROID_PLAY_APP_LINK_PACKAGE_NAME
+    )
+    if target == ANDROID_PLAY_APP_RETURN_TARGET and play_package:
+        return (
+            f"intent://{ANDROID_PAYMENT_RETURN_HOST}"
+            f"#Intent;scheme={ANDROID_PAYMENT_RETURN_SCHEME};package={play_package};end"
+        )
+    if play_package and play_package != direct_package:
+        return f"intent://{ANDROID_PAYMENT_RETURN_HOST}#Intent;scheme={ANDROID_PAYMENT_RETURN_SCHEME};end"
+    return (
+        f"intent://{ANDROID_PAYMENT_RETURN_HOST}"
+        f"#Intent;scheme={ANDROID_PAYMENT_RETURN_SCHEME};package={direct_package};end"
+    )
 
 
 async def payment_return_route(request: web.Request) -> web.Response:
@@ -181,11 +232,7 @@ async def payment_return_route(request: web.Request) -> web.Response:
     nonce = html.escape(str(request.get("csp_nonce", "")), quote=True)
     lang = _request_language(request, settings)
     messages = _payment_return_i18n_payload(request, lang)
-    package_name = normalize_android_package_name(settings.ANDROID_APP_LINK_PACKAGE_NAME)
-    intent_url = (
-        f"intent://{ANDROID_PAYMENT_RETURN_HOST}"
-        f"#Intent;scheme={ANDROID_PAYMENT_RETURN_SCHEME};package={package_name};end"
-    )
+    intent_url = _resolve_return_intent_url(request, settings)
     scheme_url = f"{ANDROID_PAYMENT_RETURN_SCHEME}://{ANDROID_PAYMENT_RETURN_HOST}"
 
     title_html = html.escape(messages["title"], quote=False)

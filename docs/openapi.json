@@ -21161,7 +21161,10 @@
           "return_target": {
             "anyOf": [
               {
-                "const": "android_app",
+                "enum": [
+                  "android_app",
+                  "android_play_app"
+                ],
                 "type": "string"
               },
               {
@@ -21427,7 +21430,10 @@
           "return_target": {
             "anyOf": [
               {
-                "const": "android_app",
+                "enum": [
+                  "android_app",
+                  "android_play_app"
+                ],
                 "type": "string"
               },
               {
@@ -21749,7 +21755,10 @@
           "return_target": {
             "anyOf": [
               {
-                "const": "android_app",
+                "enum": [
+                  "android_app",
+                  "android_play_app"
+                ],
                 "type": "string"
               },
               {

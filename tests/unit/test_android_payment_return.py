@@ -13,6 +13,7 @@ from bot.app.web.webapp.payloads import WebAppPaymentCreatePayload
 from bot.app.web.webapp.payment_return import (
     ANDROID_APP_RETURN_TARGET,
     ANDROID_ASSETLINKS_PATH,
+    ANDROID_PLAY_APP_RETURN_TARGET,
     PAYMENT_RETURN_PATH,
     android_assetlinks_route,
     parse_sha256_cert_fingerprints,
@@ -56,6 +57,10 @@ def test_resolve_payment_return_url_only_allows_known_target():
         resolve_payment_return_url(request, settings, ANDROID_APP_RETURN_TARGET)
         == "https://app.lookmaimanengineer.cc/payment-return?target=android_app"
     )
+    assert (
+        resolve_payment_return_url(request, settings, ANDROID_PLAY_APP_RETURN_TARGET)
+        == "https://app.lookmaimanengineer.cc/payment-return?target=android_play_app"
+    )
     assert resolve_payment_return_url(request, settings, None) is None
     assert resolve_payment_return_url(request, settings, "https://evil.example/steal") is None
 
@@ -65,6 +70,10 @@ def test_payload_accepts_android_app_return_target():
         {"method": "yookassa", "months": 1, "return_target": "android_app"}
     )
     assert payload.return_target == "android_app"
+    play_payload = WebAppPaymentCreatePayload.model_validate(
+        {"method": "platega_sbp", "months": 1, "return_target": "android_play_app"}
+    )
+    assert play_payload.return_target == "android_play_app"
     default_payload = WebAppPaymentCreatePayload.model_validate({"method": "yookassa", "months": 1})
     assert default_payload.return_target is None
 
@@ -155,6 +164,81 @@ def test_android_assetlinks_route_serves_valid_json_or_404():
         )
 
 
+def test_android_assetlinks_route_serves_direct_and_play_packages():
+    direct_fp = (
+        "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:"
+        "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+    )
+    play_fp = (
+        "11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF:"
+        "11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF"
+    )
+    app = web.Application()
+    set_core_context(
+        app,
+        bot=None,
+        dp={},
+        settings=settings_stub(
+            ANDROID_APP_LINK_PACKAGE_NAME="com.freemanvpn.android",
+            ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS=direct_fp,
+            ANDROID_PLAY_APP_LINK_PACKAGE_NAME="com.freeman.app",
+            ANDROID_PLAY_APP_LINK_SHA256_CERT_FINGERPRINTS=play_fp,
+        ),
+        async_session_factory=AsyncMock(),
+    )
+    response = asyncio.run(
+        android_assetlinks_route(make_mocked_request("GET", ANDROID_ASSETLINKS_PATH, app=app))
+    )
+    assert response.status == 200
+    assert json.loads(response.text or "[]") == [
+        {
+            "relation": ["delegate_permission/common.handle_all_urls"],
+            "target": {
+                "namespace": "android_app",
+                "package_name": "com.freemanvpn.android",
+                "sha256_cert_fingerprints": [direct_fp],
+            },
+        },
+        {
+            "relation": ["delegate_permission/common.handle_all_urls"],
+            "target": {
+                "namespace": "android_app",
+                "package_name": "com.freeman.app",
+                "sha256_cert_fingerprints": [play_fp],
+            },
+        },
+    ]
+
+    app_play_only = web.Application()
+    set_core_context(
+        app_play_only,
+        bot=None,
+        dp={},
+        settings=settings_stub(
+            ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS="",
+            ANDROID_PLAY_APP_LINK_PACKAGE_NAME="com.freeman.app",
+            ANDROID_PLAY_APP_LINK_SHA256_CERT_FINGERPRINTS=play_fp,
+        ),
+        async_session_factory=AsyncMock(),
+    )
+    play_only_response = asyncio.run(
+        android_assetlinks_route(
+            make_mocked_request("GET", ANDROID_ASSETLINKS_PATH, app=app_play_only)
+        )
+    )
+    assert play_only_response.status == 200
+    assert json.loads(play_only_response.text or "[]") == [
+        {
+            "relation": ["delegate_permission/common.handle_all_urls"],
+            "target": {
+                "namespace": "android_app",
+                "package_name": "com.freeman.app",
+                "sha256_cert_fingerprints": [play_fp],
+            },
+        }
+    ]
+
+
 def test_payment_return_route_renders_localized_android_intent_fallback():
     app = web.Application()
     set_core_context(
@@ -165,6 +249,7 @@ def test_payment_return_route_renders_localized_android_intent_fallback():
             WEBAPP_ENABLED=True,
             DEFAULT_LANGUAGE="ru",
             ANDROID_APP_LINK_PACKAGE_NAME="com.freemanvpn.android",
+            ANDROID_PLAY_APP_LINK_PACKAGE_NAME="",
         ),
         async_session_factory=AsyncMock(),
     )
@@ -181,6 +266,37 @@ def test_payment_return_route_renders_localized_android_intent_fallback():
     )
     assert expected_intent in html_text
     assert "freemanvpn://payment-return" in html_text
+
+
+def test_payment_return_route_handles_direct_and_play_packages():
+    app = web.Application()
+    set_core_context(
+        app,
+        bot=None,
+        dp={},
+        settings=settings_stub(
+            WEBAPP_ENABLED=True,
+            DEFAULT_LANGUAGE="ru",
+            ANDROID_APP_LINK_PACKAGE_NAME="com.freemanvpn.android",
+            ANDROID_PLAY_APP_LINK_PACKAGE_NAME="com.freeman.app",
+        ),
+        async_session_factory=AsyncMock(),
+    )
+    generic_request = make_mocked_request(
+        "GET", f"{PAYMENT_RETURN_PATH}?target=android_app", app=app
+    )
+    generic_request._state["csp_nonce"] = "nonce-1"
+    generic_response = asyncio.run(payment_return_route(generic_request))
+    assert "intent://payment-return#Intent;scheme=freemanvpn;end" in (generic_response.text or "")
+
+    play_request = make_mocked_request(
+        "GET", f"{PAYMENT_RETURN_PATH}?target=android_play_app", app=app
+    )
+    play_request._state["csp_nonce"] = "nonce-2"
+    play_response = asyncio.run(payment_return_route(play_request))
+    assert "intent://payment-return#Intent;scheme=freemanvpn;package=com.freeman.app;end" in (
+        play_response.text or ""
+    )
 
 
 def test_routes_and_nginx_register_payment_return_and_assetlinks():

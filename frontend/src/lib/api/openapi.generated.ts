@@ -14681,7 +14681,7 @@ export interface components {
        * Return Target
        * @default null
        */
-      return_target: "android_app" | null;
+      return_target: ("android_app" | "android_play_app") | null;
       /**
        * Sale Mode
        * @default null
@@ -14806,7 +14806,7 @@ export interface components {
        * Return Target
        * @default null
        */
-      return_target: "android_app" | null;
+      return_target: ("android_app" | "android_play_app") | null;
       /**
        * Sale Mode
        * @default null
@@ -14942,7 +14942,7 @@ export interface components {
        * Return Target
        * @default null
        */
-      return_target: "android_app" | null;
+      return_target: ("android_app" | "android_play_app") | null;
       /**
        * Sale Mode
        * @default null
