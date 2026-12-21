@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VpnIncidentsTable from "./VpnIncidentsTable.svelte";
   import { onMount } from "svelte";
   import { Input } from "$components/ui/index.js";
   import { Tabs } from "$components/ui/primitives.js";
@@ -42,6 +43,7 @@
     formatServerEndpoint,
     type VpnBlockOperatorSummary,
     type VpnBlockReport,
+    type VpnIncident,
     type VpnBlockServerOperatorSummary,
     type VpnBlockServerSummary,
     type VpnBlockWindowHours,
@@ -51,7 +53,7 @@
   type AdminApi = ApiClient["api"];
   type SummaryResponse = GetResponse<"/api/admin/diagnostics/vpn-blocks/summary">;
   type ListResponse = GetResponse<"/api/admin/diagnostics/vpn-blocks">;
-  type SummaryTab = "matrix" | "servers" | "operators";
+  type SummaryTab = "incidents" | "matrix" | "servers" | "operators";
 
   const PAGE_SIZE = 50;
 
@@ -73,11 +75,16 @@
   let networkTransport = $state("");
   let failureStage = $state("");
   let page = $state(0);
-  let summaryTab = $state<SummaryTab>("matrix");
+  let summaryTab = $state<SummaryTab>("incidents");
 
   let loading = $state(false);
   let error = $state("");
   let totalReports = $state(0);
+  let uniqueServers = $state(0);
+  let uniqueAsns = $state(0);
+  let totalIncidents = $state(0);
+  let suspectedIncidents = $state(0);
+  let incidents = $state.raw<VpnIncident[]>([]);
   let uniqueUsers = $state(0);
   let byServer = $state.raw<VpnBlockServerSummary[]>([]);
   let byOperator = $state.raw<VpnBlockOperatorSummary[]>([]);
@@ -178,18 +185,15 @@
     loading = true;
     error = "";
     try {
-      const summaryParams = buildVpnBlockSummaryParams(windowHours, 50);
-      const listParams = buildVpnBlockListParams(
-        {
-          hours: windowHours,
-          serverAddress: serverAddressInput,
-          clientAsn: clientAsnInput,
-          networkTransport,
-          failureStage,
-        },
-        page,
-        PAGE_SIZE
-      );
+      const filters = {
+        hours: windowHours,
+        serverAddress: serverAddressInput,
+        clientAsn: clientAsnInput,
+        networkTransport,
+        failureStage,
+      };
+      const summaryParams = buildVpnBlockSummaryParams(filters, PAGE_SIZE);
+      const listParams = buildVpnBlockListParams(filters, page, PAGE_SIZE);
       const [summaryRaw, listRaw] = await Promise.all([
         api(buildAdminVpnBlocksSummaryPath(summaryParams)),
         api(buildAdminVpnBlocksPath(listParams)),
@@ -204,6 +208,11 @@
       const summary = unwrap(summaryRaw as SummaryResponse);
       const list = unwrap(listRaw as ListResponse);
 
+      uniqueServers = summary.unique_servers ?? 0;
+      uniqueAsns = summary.unique_asns ?? 0;
+      totalIncidents = summary.total_incidents ?? 0;
+      suspectedIncidents = summary.suspected_incidents ?? 0;
+      incidents = summary.incidents ?? [];
       totalReports = Number(summary.total_reports || 0);
       uniqueUsers = Number(summary.unique_users || 0);
       byServer = summary.by_server || [];
@@ -266,34 +275,45 @@
 </script>
 
 <AdminDashboardStack>
-  <AdminDashboardGrid columns={4}>
+  <AdminDashboardGrid columns={3} class="vpn-metrics">
+    <AdminKpiTile label={at("vpn_blocks_incidents")} value={totalIncidents} {loading}>
+      {#snippet icon()}<Activity size={14} />{/snippet}
+    </AdminKpiTile>
     <AdminKpiTile
-      label={at("vpn_blocks_kpi_reports", {}, "Block reports")}
+      label={at("vpn_blocks_suspected")}
+      value={suspectedIncidents}
+      tone={suspectedIncidents ? "warning" : "default"}
+      {loading}
+    >
+      {#snippet icon()}<TriangleAlert size={14} />{/snippet}
+    </AdminKpiTile>
+    <AdminKpiTile
+      label={at("vpn_blocks_kpi_reports", {}, "Reports")}
       value={totalReports}
-      tone={totalReports > 0 ? "warning" : "default"}
+      tone="default"
       {loading}
     >
       {#snippet icon()}<Shield size={14} />{/snippet}
     </AdminKpiTile>
     <AdminKpiTile
-      label={at("vpn_blocks_kpi_users", {}, "Affected users")}
+      label={at("vpn_blocks_kpi_users", {}, "Reporting users")}
       value={uniqueUsers}
-      tone={uniqueUsers > 0 ? "danger" : "default"}
+      tone="default"
       {loading}
     >
       {#snippet icon()}<Users size={14} />{/snippet}
     </AdminKpiTile>
     <AdminKpiTile
-      label={at("vpn_blocks_kpi_servers", {}, "Affected servers")}
-      value={byServer.length}
+      label={at("vpn_blocks_kpi_servers", {}, "Endpoints")}
+      value={uniqueServers}
       tone="info"
       {loading}
     >
       {#snippet icon()}<Server size={14} />{/snippet}
     </AdminKpiTile>
     <AdminKpiTile
-      label={at("vpn_blocks_kpi_operators", {}, "Operators / ASNs")}
-      value={byOperator.length}
+      label={at("vpn_blocks_kpi_operators", {}, "ASNs")}
+      value={uniqueAsns}
       tone="accent"
       {loading}
     >
@@ -344,15 +364,13 @@
         />
       </div>
     {/snippet}
-    {#snippet searchActions()}
+    {#snippet actions()}
       <AdminButton type="submit">{at("apply", {}, "Apply")}</AdminButton>
       {#if hasActiveFilters}
         <AdminButton variant="ghost" onclick={clearFilters}>
           <X size={14} />{at("reset", {}, "Reset")}
         </AdminButton>
       {/if}
-    {/snippet}
-    {#snippet actions()}
       <AdminButton variant="ghost" disabled={loading} onclick={() => void loadAll()}>
         <RefreshCw size={14} />{at("btn_refresh", {}, "Refresh")}
       </AdminButton>
@@ -370,19 +388,22 @@
   {:else}
     <section class="vpn-blocks-panel">
       <AdminSectionHeader
-        title={at("vpn_blocks_summary_title", {}, "Block breakdown")}
+        title={at("vpn_blocks_summary_title", {}, "Connectivity failures")}
         description={at(
           "vpn_blocks_summary_desc",
           {},
-          "Grouped by unique affected users so carrier or regional RKN blocks surface first"
+          "Reports for one endpoint up to an hour apart form one incident."
         )}
       />
 
       <Tabs.Root
         value={summaryTab}
-        onValueChange={(value) => (summaryTab = (value as SummaryTab) || "matrix")}
+        onValueChange={(value) => (summaryTab = (value as SummaryTab) || "incidents")}
       >
         <Tabs.List class="admin-tabs-list">
+          <Tabs.Trigger value="incidents" class="admin-tabs-trigger">
+            {at("vpn_blocks_incidents")} ({totalIncidents})
+          </Tabs.Trigger>
           <Tabs.Trigger value="matrix" class="admin-tabs-trigger">
             {at("vpn_blocks_tab_matrix", {}, "Server × Operator")} ({byServerOperator.length})
           </Tabs.Trigger>
@@ -394,12 +415,20 @@
           </Tabs.Trigger>
         </Tabs.List>
 
+        <Tabs.Content value="incidents" class="vpn-blocks-tab-body">
+          <VpnIncidentsTable rows={incidents} {at} {fmtDate} />
+          {#if totalIncidents > incidents.length}
+            <span class="admin-muted"
+              >{at("vpn_blocks_recent_limit", { count: incidents.length })}</span
+            >
+          {/if}
+        </Tabs.Content>
         <Tabs.Content value="matrix" class="vpn-blocks-tab-body">
           <div class="admin-table-wrap">
             {#if !byServerOperator.length}
               <AdminEmptyState tone="card">
                 <span class="admin-muted"
-                  >{at("vpn_blocks_empty", {}, "No block reports in this period")}</span
+                  >{at("vpn_blocks_empty", {}, "No failures in this period")}</span
                 >
               </AdminEmptyState>
             {:else}
@@ -426,7 +455,9 @@
                             >{row.server_name || row.server_address || "—"}</span
                           >
                           {#if row.server_address}
-                            <span class="vpn-blocks-mono">{row.server_address}</span>
+                            <span class="vpn-blocks-mono"
+                              >{formatServerEndpoint(row.server_address, row.server_port)}</span
+                            >
                           {/if}
                         </div>
                       </td>
@@ -449,7 +480,7 @@
                         </div>
                       </td>
                       <td data-label={at("vpn_blocks_col_users", {}, "Users")}>
-                        <AdminBadge variant={row.unique_users >= 3 ? "danger" : "warning"}>
+                        <AdminBadge variant="muted">
                           {row.unique_users}
                         </AdminBadge>
                       </td>
@@ -471,7 +502,7 @@
             {#if !byServer.length}
               <AdminEmptyState tone="card">
                 <span class="admin-muted"
-                  >{at("vpn_blocks_empty", {}, "No block reports in this period")}</span
+                  >{at("vpn_blocks_empty", {}, "No failures in this period")}</span
                 >
               </AdminEmptyState>
             {:else}
@@ -494,18 +525,21 @@
                             >{row.server_name || row.server_address || "—"}</span
                           >
                           {#if row.server_address}
-                            <span class="vpn-blocks-mono">{row.server_address}</span>
+                            <span class="vpn-blocks-mono"
+                              >{formatServerEndpoint(row.server_address, row.server_port)}</span
+                            >
                           {/if}
                         </div>
                       </td>
                       <td data-label={at("vpn_blocks_col_protocol", {}, "Protocol")}>
                         <span class="vpn-blocks-mono">
-                          {[row.server_protocol, row.server_security].filter(Boolean).join(" / ") ||
-                            "—"}
+                          {[row.server_protocol, row.server_transport, row.server_security]
+                            .filter(Boolean)
+                            .join(" / ") || "—"}
                         </span>
                       </td>
                       <td data-label={at("vpn_blocks_col_users", {}, "Users")}>
-                        <AdminBadge variant={row.unique_users >= 3 ? "danger" : "warning"}>
+                        <AdminBadge variant="muted">
                           {row.unique_users}
                         </AdminBadge>
                       </td>
@@ -527,7 +561,7 @@
             {#if !byOperator.length}
               <AdminEmptyState tone="card">
                 <span class="admin-muted"
-                  >{at("vpn_blocks_empty", {}, "No block reports in this period")}</span
+                  >{at("vpn_blocks_empty", {}, "No failures in this period")}</span
                 >
               </AdminEmptyState>
             {:else}
@@ -565,7 +599,7 @@
                         </div>
                       </td>
                       <td data-label={at("vpn_blocks_col_users", {}, "Users")}>
-                        <AdminBadge variant={row.unique_users >= 3 ? "danger" : "warning"}>
+                        <AdminBadge variant="muted">
                           {row.unique_users}
                         </AdminBadge>
                       </td>
@@ -601,7 +635,7 @@
           <AdminEmptyState tone="card">
             <Activity size={18} />
             <span class="admin-muted"
-              >{at("vpn_blocks_empty", {}, "No block reports in this period")}</span
+              >{at("vpn_blocks_empty", {}, "No failures in this period")}</span
             >
           </AdminEmptyState>
         {:else}
@@ -689,6 +723,17 @@
                           {stageLabel(entry.failure_stage)}
                         </AdminBadge>
                         <span class="vpn-blocks-mono">{entry.failure_reason}</span>
+                        {#if entry.node_status === "offline"}
+                          <AdminBadge wrap variant="warning"
+                            >{at("vpn_blocks_node_offline")}</AdminBadge
+                          >
+                        {:else}
+                          <span class="vpn-blocks-sub"
+                            >{entry.node_status === "online"
+                              ? at("vpn_blocks_node_online")
+                              : at("vpn_blocks_node_unknown")}</span
+                          >
+                        {/if}
                       </div>
                       {#if entry.failure_detail}
                         <span class="vpn-blocks-sub admin-cell-wrap">{entry.failure_detail}</span>
@@ -731,6 +776,18 @@
 </AdminDashboardStack>
 
 <style>
+  @media (min-width: 360px) and (max-width: 719px) {
+    :global(.admin-cn-dashboard-grid.vpn-metrics) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+  }
+
+  .vpn-blocks-panel :global(.admin-dashboard-section-head) {
+    flex-direction: column;
+    gap: 4px;
+  }
+
   .vpn-blocks-filters {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

@@ -32,6 +32,9 @@ class VpnBlockReportsPlugin(Plugin):
     def setup_web(self, ctx: PluginContext, app: web.Application, *, scope: str) -> None:
         if scope != WEB_SCOPE_WEBAPP:
             return
+        from bot.utils.ttl_cache import AsyncTTLCache
+
+        from .health import HEALTH_CACHE
         from .routes import (
             admin_vpn_block_reports_list_route,
             admin_vpn_block_reports_summary_route,
@@ -39,6 +42,7 @@ class VpnBlockReportsPlugin(Plugin):
             vpn_block_report_create_route,
         )
 
+        app[HEALTH_CACHE] = AsyncTTLCache(ttl_seconds=30, load_timeout=2)
         app.router.add_post("/api/diagnostics/vpn-blocks", vpn_block_report_create_route)
         app.router.add_get("/api/admin/diagnostics/vpn-blocks", admin_vpn_block_reports_list_route)
         app.router.add_get(

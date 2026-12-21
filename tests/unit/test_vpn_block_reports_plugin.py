@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import unittest
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -29,6 +30,7 @@ from bot.plugins.builtin.vpn_block_reports.store import (
     VpnBlockReportStore,
 )
 from bot.plugins.spec import WEB_SCOPE_WEBAPP, PluginContext
+from bot.services.panel_api_service import PanelApiService
 from db.base import Base
 from db.models import User
 from db.vpn_block_report_models import VpnBlockReport
@@ -110,6 +112,23 @@ class IpGeoResolverTests(unittest.IsolatedAsyncioTestCase):
 
         resolver = IpGeoResolver(fetcher=failing_fetcher)
         assert await resolver.resolve("8.8.8.8") == IpGeoInfo()
+
+
+class _Panel(PanelApiService):
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def get_hosts(self) -> list[dict[str, object]]:
+        self.calls += 1
+        return [
+            {"address": "203.0.113.55", "port": 443, "nodes": ["a"]},
+            {"address": "other.test", "port": 443, "nodes": ["b"]},
+            {"address": "mixed.test", "port": 443, "nodes": ["a", "b"]},
+        ]
+
+    async def iter_node_directory(self) -> AsyncIterator[dict[str, object]]:
+        yield {"uuid": "a", "isConnected": False}
+        yield {"uuid": "b", "isConnected": True}
 
 
 class VpnBlockReportsPluginTests(unittest.IsolatedAsyncioTestCase):
@@ -236,6 +255,8 @@ class VpnBlockReportsPluginTests(unittest.IsolatedAsyncioTestCase):
 
         resolver = IpGeoResolver(fetcher=fake_fetcher)
         app = self._build_app(resolver)
+        panel = _Panel()
+        app[web_context.PANEL_SERVICE] = panel
         current_user = {"id": 101}
 
         with (
@@ -302,6 +323,7 @@ class VpnBlockReportsPluginTests(unittest.IsolatedAsyncioTestCase):
                 assert list_body["ok"] is True
                 assert list_body["total"] == 1
                 report = list_body["reports"][0]
+                assert report["node_status"] == "offline"
                 assert report["server_name"] == "DE-02"
                 assert report["server_address"] == "203.0.113.55"
                 assert report["operator_name"] == "MegaFon"
@@ -319,9 +341,125 @@ class VpnBlockReportsPluginTests(unittest.IsolatedAsyncioTestCase):
                 assert summary_body["ok"] is True
                 assert summary_body["total_reports"] == 1
                 assert summary_body["unique_users"] == 1
+                assert summary_body["incidents"][0]["classification"] == "node_offline"
+                assert summary_body["suspected_incidents"] == 0
+                assert panel.calls == 1
+                filtered = await client.get(
+                    "/api/admin/diagnostics/vpn-blocks/summary?network_transport=wifi"
+                )
+                assert (await filtered.json())["total_reports"] == 0
                 assert summary_body["by_server_operator"][0]["client_asn"] == "AS31133"
 
         async with self.factory() as session:
             stored_rows = list((await session.execute(select(VpnBlockReport))).scalars().all())
         assert len(stored_rows) == 1
         assert "85.26.186.42" not in repr(stored_rows[0].__dict__)
+
+    async def test_incidents_group_repeats_and_require_independent_online_handshakes(self) -> None:
+        now = datetime.now(UTC)
+        store = VpnBlockReportStore(self.factory)
+        async with self.factory() as session:
+            for i, (minutes, user, status, reason, asn, port) in enumerate(
+                [
+                    (0, 101, "offline", "vpn_handshake_failed", "AS1", 443),
+                    (30, 102, "offline", "vpn_handshake_failed", "AS2", 443),
+                    (60, 101, "offline", "vpn_handshake_failed", "AS1", 443),
+                    (130, 101, "online", "probe_timeout", "AS1", 443),
+                    (135, 102, "online", "timeout", "AS1", 443),
+                    (210, 101, "online", "vpn_handshake_failed", "AS1", 443),
+                    (220, 102, "online", "vpn_handshake_failed", "AS1", 443),
+                    (225, 101, "unknown", "vpn_handshake_failed", "AS1", 8443),
+                    (226, 102, "unknown", "vpn_handshake_failed", "AS1", 8443),
+                ]
+            ):
+                session.add(
+                    VpnBlockReport(
+                        id=str(i),
+                        user_id=user,
+                        server_name=f"auto-{i}",
+                        server_address="vpn.test",
+                        server_port=port,
+                        created_at=now - timedelta(minutes=230 - minutes),
+                        failure_reason=reason,
+                        node_status=status,
+                        client_asn=asn,
+                        direct_probe_ok=True,
+                    )
+                )
+            await session.commit()
+        summary = await store.summarize_reports(now=now)
+        assert summary.total_reports == 9
+        assert summary.unique_servers == 2
+        assert summary.unique_asns == 2
+        assert len(summary.by_server) == 2
+        assert len(summary.by_server_operator) == 3
+        assert summary.total_incidents == 4
+        assert summary.suspected_incidents == 1
+        assert [i.classification for i in summary.incidents] == [
+            "unverified",
+            "suspected_isp",
+            "unverified",
+            "node_offline",
+        ]
+        assert summary.incidents[-1].reports == 3
+        assert summary.incidents[-1].unique_users == 2
+        assert summary.incidents[1].suspected_asn == "AS1"
+        subset = await store.summarize_reports(client_asn="as2", now=now)
+        assert subset.total_reports == subset.total_incidents == 1
+        assert subset.suspected_incidents == 0
+        limited = await store.summarize_reports(now=now, limit=1)
+        assert len(limited.incidents) == len(limited.by_server) == 1
+        assert limited.total_incidents == 4 and limited.unique_servers == 2
+
+    async def test_health_is_server_side_cached_and_fails_closed(self) -> None:
+        from bot.plugins.builtin.vpn_block_reports.health import node_status
+        from bot.utils.ttl_cache import AsyncTTLCache
+
+        cache = AsyncTTLCache(ttl_seconds=30)
+        panel = _Panel()
+        assert await node_status(panel, cache, "other.test", 443) == "online"
+        assert await node_status(panel, cache, "other.test", 80) == "unknown"
+        assert await node_status(panel, cache, "mixed.test", 443) == "unknown"
+        assert await node_status(panel, cache, "unknown.test", 443) == "unknown"
+        assert await node_status(None, cache, "other.test", 443) == "unknown"
+        assert panel.calls == 1
+        with patch.object(panel, "get_hosts", side_effect=TimeoutError):
+            assert await node_status(panel, AsyncTTLCache(30), "other.test", 443) == "unknown"
+
+    async def test_filters_cannot_turn_an_outage_into_an_isp_signal(self) -> None:
+        now = datetime.now(UTC)
+        store = VpnBlockReportStore(self.factory)
+        async with self.factory() as session:
+            for i, (user, minutes, asn, status, direct) in enumerate(
+                [
+                    (101, 0, "AS1", "online", True),
+                    (102, 2, "AS1", "online", True),
+                    (103, 4, "AS2", "offline", True),
+                    (101, 90, "AS1", "online", True),
+                    (102, 94, "AS1", "online", True),
+                    (103, 95, "AS2", "online", True),
+                    (101, 180, "AS1", "online", True),
+                    (101, 185, "AS1", "online", True),
+                    (102, 190, "AS1", "online", False),
+                    (102, 202, "AS1", "online", True),
+                ]
+            ):
+                session.add(
+                    VpnBlockReport(
+                        id=str(i),
+                        user_id=user,
+                        server_address="vpn.test",
+                        server_port=443,
+                        created_at=now - timedelta(minutes=205 - minutes),
+                        failure_reason="vpn_handshake_failed",
+                        node_status=status,
+                        client_asn=asn,
+                        direct_probe_ok=direct,
+                    )
+                )
+            await session.commit()
+        summary = await store.summarize_reports(now=now, client_asn="AS1")
+        assert summary.total_reports == 8
+        assert summary.total_incidents == 3
+        assert summary.suspected_incidents == 0
+        assert summary.incidents[-1].classification == "node_offline"

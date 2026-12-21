@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 from datetime import datetime
+from typing import Literal
 
 from aiohttp import web
 from pydantic import Field, field_validator
 
 from bot.app.web.admin_api_impl.auth import _require_admin_user_id
-from bot.app.web.context import get_session_factory, get_settings
+from bot.app.web.context import get_panel_service, get_session_factory, get_settings
 from bot.app.web.http_contracts import HttpBodyModel, HttpResponseModel
 from bot.app.web.request_parsing import parse_body_or_400
 from bot.app.web.route_contracts import (
@@ -28,6 +30,7 @@ from bot.app.web.webapp.response_helpers import json_response
 from db.dal import user_dal
 from db.vpn_block_report_models import VpnBlockReport
 
+from .health import HEALTH_CACHE, node_status
 from .ip_resolver import IpGeoResolver, get_default_ip_resolver
 from .store import (
     VALID_FAILURE_STAGES,
@@ -134,7 +137,22 @@ class VpnBlockReportBody(HttpBodyModel):
         return " ".join(str(value or "").strip().split())
 
 
+class VpnIncidentOut(HttpResponseModel):
+    server_address: str
+    server_port: int | None
+    server_protocol: str
+    server_transport: str
+    server_security: str
+    started_at: datetime
+    last_seen_at: datetime
+    reports: int
+    unique_users: int
+    classification: Literal["unverified", "node_offline", "suspected_isp"]
+    suspected_asn: str
+
+
 class VpnBlockReportOut(HttpResponseModel):
+    node_status: str
     id: str
     user_id: int
     created_at: datetime | None = None
@@ -165,6 +183,8 @@ class VpnBlockReportOut(HttpResponseModel):
 
 
 class VpnBlockServerSummaryOut(HttpResponseModel):
+    server_port: int | None
+    server_transport: str
     server_name: str
     server_address: str
     server_protocol: str
@@ -188,6 +208,8 @@ class VpnBlockOperatorSummaryOut(HttpResponseModel):
 
 
 class VpnBlockServerOperatorSummaryOut(HttpResponseModel):
+    server_port: int | None
+    server_transport: str
     server_name: str
     server_address: str
     network_transport: str
@@ -203,6 +225,7 @@ class VpnBlockServerOperatorSummaryOut(HttpResponseModel):
 
 def _serialize_report(row: VpnBlockReport) -> VpnBlockReportOut:
     return VpnBlockReportOut(
+        node_status=str(row.node_status),
         id=str(row.id),
         user_id=int(row.user_id),
         created_at=row.created_at,
@@ -311,9 +334,15 @@ async def vpn_block_report_create_route(request: web.Request) -> web.Response:
                 failure_stage=body.failure_stage,
                 failure_reason=body.failure_reason[:64],
                 failure_detail=body.failure_detail[:240],
-                direct_probe_ok=body.direct_probe_ok,
+                direct_probe_ok=body.direct_probe_ok and "direct_probe_ok" in body.model_fields_set,
                 probe_latency_ms=body.probe_latency_ms,
                 geo=geo,
+                node_status=await node_status(
+                    get_panel_service(request),
+                    request.app[HEALTH_CACHE],
+                    body.server_address,
+                    body.server_port,
+                ),
             )
         )
     except Exception:
@@ -364,17 +393,34 @@ async def admin_vpn_block_reports_summary_route(request: web.Request) -> web.Res
     limit = _parse_int_query(request, "limit", 50, low=1, high=200)
 
     store = VpnBlockReportStore(get_session_factory(request))
-    summary = await store.summarize_reports(hours=hours, limit=limit)
+    summary = await store.summarize_reports(
+        hours=hours,
+        limit=limit,
+        server_address=request.query.get("server_address", ""),
+        mcc_mnc=request.query.get("mcc_mnc", ""),
+        client_asn=request.query.get("client_asn", ""),
+        network_transport=request.query.get("network_transport", ""),
+        failure_stage=request.query.get("failure_stage", ""),
+    )
     return json_response(
         {
             "ok": True,
             "window_hours": summary.window_hours,
             "total_reports": summary.total_reports,
             "unique_users": summary.unique_users,
+            "unique_servers": summary.unique_servers,
+            "unique_asns": summary.unique_asns,
+            "total_incidents": summary.total_incidents,
+            "suspected_incidents": summary.suspected_incidents,
+            "incidents": [
+                VpnIncidentOut(**asdict(item)).model_dump(mode="json") for item in summary.incidents
+            ],
             "by_server": [
                 VpnBlockServerSummaryOut(
                     server_name=item.server_name,
                     server_address=item.server_address,
+                    server_port=item.server_port,
+                    server_transport=item.server_transport,
                     server_protocol=item.server_protocol,
                     server_security=item.server_security,
                     reports=item.reports,
@@ -402,6 +448,8 @@ async def admin_vpn_block_reports_summary_route(request: web.Request) -> web.Res
                 VpnBlockServerOperatorSummaryOut(
                     server_name=item.server_name,
                     server_address=item.server_address,
+                    server_port=item.server_port,
+                    server_transport=item.server_transport,
                     network_transport=item.network_transport,
                     operator_name=item.operator_name,
                     mcc_mnc=item.mcc_mnc,
@@ -448,6 +496,11 @@ VPN_BLOCK_REPORTS_ROUTE_CONTRACTS: dict[str, RouteContract] = {
                 "window_hours": INTEGER_SCHEMA,
                 "total_reports": INTEGER_SCHEMA,
                 "unique_users": INTEGER_SCHEMA,
+                "unique_servers": INTEGER_SCHEMA,
+                "unique_asns": INTEGER_SCHEMA,
+                "total_incidents": INTEGER_SCHEMA,
+                "suspected_incidents": INTEGER_SCHEMA,
+                "incidents": {"type": "array", "items": schema_ref(VpnIncidentOut)},
                 "by_server": {"type": "array", "items": schema_ref(VpnBlockServerSummaryOut)},
                 "by_operator": {"type": "array", "items": schema_ref(VpnBlockOperatorSummaryOut)},
                 "by_server_operator": {
@@ -457,6 +510,7 @@ VPN_BLOCK_REPORTS_ROUTE_CONTRACTS: dict[str, RouteContract] = {
             }
         ),
         models=(
+            VpnIncidentOut,
             VpnBlockServerSummaryOut,
             VpnBlockOperatorSummaryOut,
             VpnBlockServerOperatorSummaryOut,

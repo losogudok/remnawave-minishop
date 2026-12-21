@@ -21,7 +21,10 @@ def test_builtin_loader_lists_vpn_block_reports() -> None:
 def test_vpn_block_reports_migration_prefix_idempotency_and_privacy_columns() -> None:
     plugin = VpnBlockReportsPlugin()
     migrations = plugin.migrations()
-    assert [migration.id for migration in migrations] == ["vpn_block_reports.0001_initial"]
+    assert [migration.id for migration in migrations] == [
+        "vpn_block_reports.0001_initial",
+        "vpn_block_reports.0002_node_status",
+    ]
 
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
@@ -54,6 +57,7 @@ def test_vpn_block_reports_migration_prefix_idempotency_and_privacy_columns() ->
         "failure_stage",
         "failure_reason",
         "direct_probe_ok",
+        "node_status",
     } <= columns
     # Privacy pin: raw caller IP must never have a column in the database.
     assert "client_ip" not in columns

@@ -20105,6 +20105,10 @@
             "title": "Network Transport",
             "type": "string"
           },
+          "node_status": {
+            "title": "Node Status",
+            "type": "string"
+          },
           "operator_name": {
             "title": "Operator Name",
             "type": "string"
@@ -20167,6 +20171,7 @@
           }
         },
         "required": [
+          "node_status",
           "id",
           "user_id",
           "platform",
@@ -20246,12 +20251,29 @@
             "title": "Server Name",
             "type": "string"
           },
+          "server_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Port"
+          },
+          "server_transport": {
+            "title": "Server Transport",
+            "type": "string"
+          },
           "unique_users": {
             "title": "Unique Users",
             "type": "integer"
           }
         },
         "required": [
+          "server_port",
+          "server_transport",
           "server_name",
           "server_address",
           "network_transport",
@@ -20293,6 +20315,17 @@
             "title": "Server Name",
             "type": "string"
           },
+          "server_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Port"
+          },
           "server_protocol": {
             "title": "Server Protocol",
             "type": "string"
@@ -20301,12 +20334,18 @@
             "title": "Server Security",
             "type": "string"
           },
+          "server_transport": {
+            "title": "Server Transport",
+            "type": "string"
+          },
           "unique_users": {
             "title": "Unique Users",
             "type": "integer"
           }
         },
         "required": [
+          "server_port",
+          "server_transport",
           "server_name",
           "server_address",
           "server_protocol",
@@ -20315,6 +20354,83 @@
           "unique_users"
         ],
         "title": "VpnBlockServerSummaryOut",
+        "type": "object"
+      },
+      "VpnIncidentOut": {
+        "properties": {
+          "classification": {
+            "enum": [
+              "unverified",
+              "node_offline",
+              "suspected_isp"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "reports": {
+            "title": "Reports",
+            "type": "integer"
+          },
+          "server_address": {
+            "title": "Server Address",
+            "type": "string"
+          },
+          "server_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Port"
+          },
+          "server_protocol": {
+            "title": "Server Protocol",
+            "type": "string"
+          },
+          "server_security": {
+            "title": "Server Security",
+            "type": "string"
+          },
+          "server_transport": {
+            "title": "Server Transport",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "suspected_asn": {
+            "title": "Suspected Asn",
+            "type": "string"
+          },
+          "unique_users": {
+            "title": "Unique Users",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "server_address",
+          "server_port",
+          "server_protocol",
+          "server_transport",
+          "server_security",
+          "started_at",
+          "last_seen_at",
+          "reports",
+          "unique_users",
+          "classification",
+          "suspected_asn"
+        ],
+        "title": "VpnIncidentOut",
         "type": "object"
       },
       "WebAppAccountMergePayload": {
@@ -26702,11 +26818,29 @@
                       },
                       "type": "array"
                     },
+                    "incidents": {
+                      "items": {
+                        "$ref": "#/components/schemas/VpnIncidentOut"
+                      },
+                      "type": "array"
+                    },
                     "ok": {
                       "const": true,
                       "type": "boolean"
                     },
+                    "suspected_incidents": {
+                      "type": "integer"
+                    },
+                    "total_incidents": {
+                      "type": "integer"
+                    },
                     "total_reports": {
+                      "type": "integer"
+                    },
+                    "unique_asns": {
+                      "type": "integer"
+                    },
+                    "unique_servers": {
                       "type": "integer"
                     },
                     "unique_users": {
@@ -26721,6 +26855,11 @@
                     "window_hours",
                     "total_reports",
                     "unique_users",
+                    "unique_servers",
+                    "unique_asns",
+                    "total_incidents",
+                    "suspected_incidents",
+                    "incidents",
                     "by_server",
                     "by_operator",
                     "by_server_operator"
