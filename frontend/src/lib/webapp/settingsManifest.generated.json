@@ -572,7 +572,7 @@
         "section_order": 1,
         "subsection": null,
         "label": "Giveaway end",
-        "description": "End date and time (in the server APP_TIMEZONE) for counting qualifying payments and invited friends.",
+        "description": "End date and time (in the server APP_TIMEZONE). After this moment the giveaway closes automatically for users and stops counting qualifying payments and invited friends.",
         "i18n_label_key": "admin_settings_field_giveaway_ends_at_label",
         "i18n_description_key": "admin_settings_field_giveaway_ends_at_description",
         "i18n_subsection_key": null,

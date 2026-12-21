@@ -15,6 +15,7 @@ from bot.services.giveaway_service import (
     check_giveaway_channel_membership,
     get_user_giveaway_status,
     giveaway_slug,
+    is_giveaway_ended,
     parse_channel_target,
     record_giveaway_join,
     resolve_giveaway_channel_url,
@@ -44,6 +45,9 @@ async def giveaway_join_callback(
 
     if not settings.GIVEAWAY_ENABLED:
         await safe_answer_callback(callback, translate("giveaway_inactive"), show_alert=True)
+        return
+    if is_giveaway_ended(settings):
+        await safe_answer_callback(callback, translate("giveaway_ended"), show_alert=True)
         return
 
     tg_user = callback.from_user

@@ -79,6 +79,20 @@ def parse_giveaway_window(settings: Settings) -> tuple[datetime | None, datetime
     )
 
 
+def is_giveaway_ended(settings: Settings, *, now: datetime | None = None) -> bool:
+    _, ends_at = parse_giveaway_window(settings)
+    if ends_at is None:
+        return False
+    current_time = _utc(now) or datetime.now(UTC)
+    return current_time > ends_at
+
+
+def is_giveaway_active(settings: Settings, *, now: datetime | None = None) -> bool:
+    if not bool(settings.GIVEAWAY_ENABLED):
+        return False
+    return not is_giveaway_ended(settings, now=now)
+
+
 def parse_channel_target(raw_chat_id: str | None) -> int | str | None:
     text = (raw_chat_id or "").strip()
     if not text:
@@ -268,6 +282,7 @@ class AdminGiveawayParticipant:
 @dataclass(frozen=True, slots=True)
 class AdminGiveawayOverview:
     enabled: bool
+    ended: bool
     slug: str
     channel_required: bool
     channel_url: str | None
@@ -483,6 +498,7 @@ async def get_user_giveaway_status(
     current_time = _utc(now) or datetime.now(UTC)
     slug = giveaway_slug(settings)
     starts_at, ends_at = parse_giveaway_window(settings)
+    ended = ends_at is not None and current_time > ends_at
     channel_required = parse_channel_target(settings.GIVEAWAY_CHANNEL_CHAT_ID) is not None
     channel_url = resolve_giveaway_channel_url(settings)
     min_rub = Decimal(str(settings.GIVEAWAY_MIN_PAYMENT_RUB))
@@ -557,8 +573,11 @@ async def get_user_giveaway_status(
     )
     qualified_referrals_count = len(qualified_refs_map.get(uid, []))
 
+    joined_in_time = joined and (
+        ends_at is None or (joined_at is not None and joined_at <= ends_at)
+    )
     channel_ok = (not channel_required) or (channel_verified is True)
-    eligible = (not bool(user.is_banned)) and joined and has_active_access and channel_ok
+    eligible = (not bool(user.is_banned)) and joined_in_time and has_active_access and channel_ok
 
     base_tickets = 1 if eligible else 0
     payment_tickets = 3 if (eligible and payment_qualified) else 0
@@ -566,7 +585,7 @@ async def get_user_giveaway_status(
     total_tickets = base_tickets + payment_tickets + referral_tickets
 
     return GiveawayUserStatus(
-        enabled=bool(settings.GIVEAWAY_ENABLED),
+        enabled=bool(settings.GIVEAWAY_ENABLED) and not ended,
         slug=slug,
         joined=joined,
         joined_at=joined_at,
@@ -599,6 +618,7 @@ async def get_admin_giveaway_overview(
     current_time = _utc(now) or datetime.now(UTC)
     slug = giveaway_slug(settings)
     starts_at, ends_at = parse_giveaway_window(settings)
+    ended = ends_at is not None and current_time > ends_at
     channel_required = parse_channel_target(settings.GIVEAWAY_CHANNEL_CHAT_ID) is not None
     channel_url = resolve_giveaway_channel_url(settings)
     min_rub = Decimal(str(settings.GIVEAWAY_MIN_PAYMENT_RUB))
@@ -641,6 +661,7 @@ async def get_admin_giveaway_overview(
     if not confirmations:
         return AdminGiveawayOverview(
             enabled=bool(settings.GIVEAWAY_ENABLED),
+            ended=ended,
             slug=slug,
             channel_required=channel_required,
             channel_url=channel_url,
@@ -726,6 +747,8 @@ async def get_admin_giveaway_overview(
         reasons: list[str] = []
         if bool(user.is_banned):
             reasons.append("banned")
+        if ends_at is not None and joined_at > ends_at:
+            reasons.append("joined_after_end")
         if tg_id is not None:
             if tg_id in seen_tg_ids:
                 reasons.append("duplicate_telegram_id")
@@ -794,6 +817,7 @@ async def get_admin_giveaway_overview(
 
     return AdminGiveawayOverview(
         enabled=bool(settings.GIVEAWAY_ENABLED),
+        ended=ended,
         slug=slug,
         channel_required=channel_required,
         channel_url=channel_url,

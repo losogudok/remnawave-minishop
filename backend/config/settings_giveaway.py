@@ -38,8 +38,9 @@ class GiveawaySettings(BaseSettings):
     GIVEAWAY_ENDS_AT: str | None = Field(
         default=None,
         description=(
-            "Optional ISO-8601 end timestamp (uses APP_TIMEZONE when naive) for counting "
-            "qualifying giveaway payments and referrals."
+            "Optional ISO-8601 end timestamp (uses APP_TIMEZONE when naive). "
+            "After this moment the giveaway closes automatically for users and "
+            "stops counting qualifying payments and referrals."
         ),
     )
     GIVEAWAY_MIN_PAYMENT_RUB: float = Field(

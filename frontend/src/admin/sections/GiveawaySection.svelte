@@ -139,7 +139,24 @@
     </AdminKpiTile>
   </AdminDashboardGrid>
 
-  {#if overview && !overview.enabled}
+  {#if overview && overview.ended}
+    <div class="giveaway-status-banner">
+      <div class="giveaway-status-text">
+        <AdminBadge variant="muted">{at("giveaway_state_ended", {}, "Ended")}</AdminBadge>
+        <span>
+          {at(
+            "giveaway_ended_hint",
+            { slug: overview.slug },
+            "The giveaway period has ended and participation is closed automatically."
+          )}
+        </span>
+      </div>
+      <AdminButton variant="default" size="sm" onclick={() => onOpenSettingsPath("general")}>
+        <Sliders size={14} />
+        {at("giveaway_open_settings", {}, "Open settings")}
+      </AdminButton>
+    </div>
+  {:else if overview && !overview.enabled}
     <div class="giveaway-status-banner">
       <div class="giveaway-status-text">
         <AdminBadge variant="warning">{at("giveaway_state_disabled", {}, "Disabled")}</AdminBadge>

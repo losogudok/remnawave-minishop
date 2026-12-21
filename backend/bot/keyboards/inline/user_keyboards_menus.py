@@ -2,6 +2,7 @@ from aiogram.types import InlineKeyboardMarkup, WebAppInfo
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from bot.middlewares.i18n import JsonI18n, locale_language_options
+from bot.services.giveaway_service import is_giveaway_active
 from bot.services.legal_document_links import legal_document_links
 from bot.utils.mini_app_url import subscription_mini_app_path_url, subscription_mini_app_trial_url
 from config.menu_buttons import configured_menu_buttons, telegram_menu_button_text
@@ -85,7 +86,7 @@ def get_main_menu_inline_keyboard(
     if show_trial_button and settings.TRIAL_ENABLED:
         builder.row(_trial_activation_button(lang, i18n_instance, settings))
 
-    if settings.GIVEAWAY_ENABLED:
+    if is_giveaway_active(settings):
         builder.row(
             menu_button(
                 "giveaway_join",

@@ -7059,6 +7059,8 @@ export interface components {
       eligible_participants: number;
       /** Enabled */
       enabled: boolean;
+      /** Ended */
+      ended: boolean;
       /**
        * Ends At
        * @default null

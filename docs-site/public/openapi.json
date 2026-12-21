@@ -3597,6 +3597,10 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "ended": {
+            "title": "Ended",
+            "type": "boolean"
+          },
           "ends_at": {
             "anyOf": [
               {
@@ -3657,6 +3661,7 @@
         },
         "required": [
           "enabled",
+          "ended",
           "slug",
           "channel_required",
           "min_payment_rub",
