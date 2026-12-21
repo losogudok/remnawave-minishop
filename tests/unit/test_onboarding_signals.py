@@ -84,7 +84,7 @@ def enabled_state() -> dict[str, Any]:
 
 
 def collect(settings: Settings) -> list[OnboardingSignalDescriptorOut]:
-    return asyncio.run(collect_onboarding_signal_descriptors(settings))
+    return list(asyncio.run(collect_onboarding_signal_descriptors(settings)))
 
 
 def test_capability_is_declared() -> None:

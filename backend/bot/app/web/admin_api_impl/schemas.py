@@ -440,6 +440,10 @@ class AdminBroadcastButtonBody(HttpBodyModel):
         return _strip_text(value)
 
 
+def _default_mobile_push_platform() -> Literal["all", "android", "ios", "desktop"]:
+    return "all"
+
+
 class AdminBroadcastBody(HttpBodyModel):
     text: Any = ""
     # One message per language code. ``text`` stays the caption written for
@@ -457,7 +461,7 @@ class AdminBroadcastBody(HttpBodyModel):
 
     channels: list[str] = Field(default_factory=lambda: ["telegram"])
     mobile_push_platform: Literal["all", "android", "ios", "desktop"] = Field(
-        default_factory=lambda: "all"
+        default_factory=_default_mobile_push_platform
     )
     exclude_blocked_telegram: bool | None = None
     email_subject: Any = ""

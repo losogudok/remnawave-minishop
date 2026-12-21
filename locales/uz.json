@@ -1837,6 +1837,7 @@
   "wa_setup_install_wait": "Sozlashni tasdiqlash uchun oʻrnatilgan kabinetni asosiy ekrandan oching.",
   "menu_giveaway_join_button": "🎁 Tanlovda ishtirok etish",
   "giveaway_inactive": "Tanlov hozir faol emas.",
+  "giveaway_ended": "Tanlov yakunlandi.",
   "giveaway_channel_check_failed": "Kanalga obunani tekshirib boʻlmadi. Birozdan keyin qayta urinib koʻring.",
   "giveaway_channel_required": "Tanlovda ishtirok etish uchun kanalimizga obuna boʻling va tekshirish tugmasini qayta bosing.",
   "giveaway_channel_required_alert": "Avval kanalga obuna boʻling.",
