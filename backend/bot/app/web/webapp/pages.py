@@ -21,7 +21,7 @@ from .response_helpers import json_response
 # normal router 404 rather than a missing information page.
 INFORMATION_PAGE_ROUTE_PATTERN = (
     r"(?!(?:admin|api|auth|checkout|delete-account|devices|favicon\.ico|fonts|health|home|icon-192\.png|"
-    r"icon-512\.png|install|invite|login|manifest\.webmanifest|open-app|partner|payment-return|plans|robots\.txt|s|settings|status|"
+    r"icon-512\.png|icon-maskable-192\.png|icon-maskable-512\.png|install|invite|login|manifest\.webmanifest|open-app|partner|payment-return|plans|robots\.txt|s|settings|status|"
     r"subscription_webapp\.css|subscription_webapp\.js|support|sw\.js|trial|unsubscribe|"
     r"webapp-default-logo\.webp|webapp-favicon|webapp-logo|webapp-theme-assets|webapp-theme-css|"
     r"webapp-uploaded-logo|\.well-known)(?:/|$)).+"

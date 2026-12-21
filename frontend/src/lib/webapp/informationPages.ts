@@ -17,6 +17,8 @@ const RESERVED_PAGE_ROOTS = new Set([
   "home",
   "icon-192.png",
   "icon-512.png",
+  "icon-maskable-192.png",
+  "icon-maskable-512.png",
   "install",
   "invite",
   "login",
