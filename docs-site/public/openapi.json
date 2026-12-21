@@ -41341,6 +41341,12 @@
                     "settings": {
                       "additionalProperties": false,
                       "properties": {
+                        "android_app_download_url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "auth_providers": {
                           "items": {
                             "type": "string"

@@ -23821,6 +23821,7 @@ export interface operations {
               welcome_bonus_without_telegram_enabled?: boolean;
             };
             settings: {
+              android_app_download_url?: string | null;
               auth_providers?: string[];
               email_address_change_enabled?: boolean;
               email_auth_enabled?: boolean;

@@ -491,6 +491,7 @@
         {telegramNotificationsNeedPrompt}
         {telegramNotificationsStartLink}
         {telegramNotificationsStatus}
+        {telegramPlatform}
         {termUnitLabel}
         {trafficMode}
         {trialBusy}

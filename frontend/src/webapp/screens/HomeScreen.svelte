@@ -26,6 +26,7 @@
   import HomeCompactSummaryCard from "../HomeCompactSummaryCard.svelte";
   import HomeBalanceCard from "../HomeBalanceCard.svelte";
   import HomeGiveawayCard from "../HomeGiveawayCard.svelte";
+  import HomeAndroidAppCard from "../HomeAndroidAppCard.svelte";
   import AccountSetupCard from "../AccountSetupCard.svelte";
   import { LinearProgress } from "$components/patterns/webapp/index.js";
   import { formatTrafficGb } from "../../lib/webapp/formatters.js";
@@ -103,6 +104,7 @@
     telegramNotificationsNeedPrompt = false,
     telegramNotificationsStartLink = "",
     telegramNotificationsStatus = "unknown",
+    telegramPlatform = "",
     trafficMode = false,
     trialBusy = false,
     termUnitLabel = () => "",
@@ -149,6 +151,7 @@
     telegramNotificationsNeedPrompt?: boolean;
     telegramNotificationsStartLink?: string;
     telegramNotificationsStatus?: string;
+    telegramPlatform?: string;
     trafficMode?: boolean;
     trialBusy?: boolean;
     termUnitLabel?: TermUnitLabel;
@@ -182,24 +185,14 @@
   let regularTrafficResetOpen = $state(false);
   let premiumTrafficResetOpen = $state(false);
 
-  function trafficPercent(sub: SubscriptionView) {
-    return trafficPercentFn(sub);
-  }
-  function trafficLabel(sub: SubscriptionView) {
-    return trafficLabelFn(sub, t);
-  }
-  function trafficResetLabel(sub: SubscriptionView) {
-    return trafficResetLabelFn(sub, t);
-  }
-  function trafficResetScheduled(sub: SubscriptionView = subscription) {
-    return trafficResetScheduledFn(sub);
-  }
-  function trafficNextResetLabel(sub: SubscriptionView) {
-    return trafficNextResetLabelFn(sub, t);
-  }
-  function regularTrafficLimitVisible(sub: SubscriptionView = subscription) {
-    return regularTrafficLimitVisibleFn(sub);
-  }
+  const trafficPercent = trafficPercentFn;
+  const trafficLabel = (sub: SubscriptionView) => trafficLabelFn(sub, t);
+  const trafficResetLabel = (sub: SubscriptionView) => trafficResetLabelFn(sub, t);
+  const trafficResetScheduled = (sub: SubscriptionView = subscription) =>
+    trafficResetScheduledFn(sub);
+  const trafficNextResetLabel = (sub: SubscriptionView) => trafficNextResetLabelFn(sub, t);
+  const regularTrafficLimitVisible = (sub: SubscriptionView = subscription) =>
+    regularTrafficLimitVisibleFn(sub);
   function regularTrafficDepleted(sub: SubscriptionView = subscription) {
     const used = Number(sub?.traffic_used_bytes || 0);
     const limit = Number(sub?.traffic_limit_bytes || 0);
@@ -222,27 +215,15 @@
       .filter(Boolean)
       .join(" ");
   }
-  function premiumTrafficAvailable(sub: SubscriptionView = subscription) {
-    return !regularTrafficDepleted(sub);
-  }
-  function premiumTrafficPercent(sub: SubscriptionView) {
-    return premiumTrafficPercentFn(sub);
-  }
-  function premiumTrafficLimitVisible(sub: SubscriptionView = subscription) {
-    return premiumTrafficLimitVisibleFn(sub);
-  }
-  function premiumTrafficLabel(sub: SubscriptionView) {
-    return premiumTrafficLabelFn(sub, t);
-  }
-  function premiumNextResetLabel(sub: SubscriptionView) {
-    return premiumNextResetLabelFn(sub, t);
-  }
-  function premiumTrafficResetLabel(sub: SubscriptionView) {
-    return premiumTrafficResetLabelFn(sub, t);
-  }
-  function premiumTitle(sub: SubscriptionView = subscription) {
-    return premiumTitleFn(sub, t);
-  }
+  const premiumTrafficAvailable = (sub: SubscriptionView = subscription) =>
+    !regularTrafficDepleted(sub);
+  const premiumTrafficPercent = premiumTrafficPercentFn;
+  const premiumTrafficLimitVisible = (sub: SubscriptionView = subscription) =>
+    premiumTrafficLimitVisibleFn(sub);
+  const premiumTrafficLabel = (sub: SubscriptionView) => premiumTrafficLabelFn(sub, t);
+  const premiumNextResetLabel = (sub: SubscriptionView) => premiumNextResetLabelFn(sub, t);
+  const premiumTrafficResetLabel = (sub: SubscriptionView) => premiumTrafficResetLabelFn(sub, t);
+  const premiumTitle = (sub: SubscriptionView = subscription) => premiumTitleFn(sub, t);
   function premiumTrafficMetaLabel(sub: SubscriptionView = subscription) {
     return sub?.premium_is_limited
       ? t("wa_premium_access_limited", {}, "Premium access is temporarily limited")
@@ -469,6 +450,12 @@
     {#if appSettings?.giveaway_enabled && api}
       <HomeGiveawayCard {api} {openExternalLink} {t} />
     {/if}
+    <HomeAndroidAppCard
+      downloadUrl={appSettings?.android_app_download_url}
+      {telegramPlatform}
+      {openExternalLink}
+      {t}
+    />
     {#if compactHomeEnabled}
       <UserExtensionPoint target="user.home.summary">
         <HomeCompactSummaryCard

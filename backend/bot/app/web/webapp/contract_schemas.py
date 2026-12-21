@@ -801,6 +801,7 @@ WEBAPP_SETTINGS_SCHEMA: dict[str, Any] = {
         "referral_program_enabled": BOOLEAN_SCHEMA,
         "gifts_enabled": BOOLEAN_SCHEMA,
         "giveaway_enabled": BOOLEAN_SCHEMA,
+        "android_app_download_url": NULLABLE_STRING_SCHEMA,
         "subscription_reissue_enabled": BOOLEAN_SCHEMA,
         "user_hwid_device_limit": NULLABLE_INTEGER_SCHEMA,
         "trial_enabled": BOOLEAN_SCHEMA,
