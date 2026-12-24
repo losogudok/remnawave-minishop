@@ -8,10 +8,6 @@ if TYPE_CHECKING:
     from config.settings import Settings
 
 from .email_templates_common import (
-    _BG,
-    _BORDER,
-    _TEXT_DIM,
-    _TEXT_MUTED,
     EmailContent,
     _brand_title,
     _cta_button_html,
@@ -23,7 +19,7 @@ from .email_templates_common import (
     _resolve_i18n,
     _t_html,
     _t_text,
-    _theme_accent,
+    _theme_palette,
 )
 
 
@@ -39,7 +35,7 @@ def render_login_code(
     i18n = _resolve_i18n(i18n)
     lang = _normalize_lang(language_code, settings)
     minutes = _format_minutes(settings.EMAIL_CODE_TTL_SECONDS)
-    accent = _theme_accent(settings)
+    palette = _theme_palette(settings)
     brand = _brand_title(settings)
     template_prefix = (
         "email_set_password_code"
@@ -63,8 +59,8 @@ def render_login_code(
 
     code_block = (
         f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px 0;">'  # noqa: E501
-        f'<tr><td align="center" style="background:{_BG};border:1px solid {_BORDER};border-radius:14px;padding:22px 16px;">'  # noqa: E501
-        f"<div style=\"font-family:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;font-size:36px;line-height:1;font-weight:700;letter-spacing:10px;color:{accent};\">"  # noqa: E501
+        f'<tr><td align="center" style="background:{palette.surface_bg};border:1px solid {palette.border};border-radius:14px;padding:22px 16px;">'  # noqa: E501
+        f"<div style=\"font-family:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;font-size:36px;line-height:1;font-weight:700;letter-spacing:10px;color:{palette.accent};\">"  # noqa: E501
         f"{html.escape(code)}"
         f"</div></td></tr></table>"
     )
@@ -78,22 +74,22 @@ def render_login_code(
         divider_html = (
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 14px 0;">'  # noqa: E501
             f"<tr>"
-            f'<td width="40%" style="border-bottom:1px solid {_BORDER};font-size:0;line-height:0;">&nbsp;</td>'  # noqa: E501
-            f'<td align="center" style="padding:0 10px;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:{_TEXT_DIM};white-space:nowrap;">{html.escape(divider_label)}</td>'  # noqa: E501
-            f'<td width="40%" style="border-bottom:1px solid {_BORDER};font-size:0;line-height:0;">&nbsp;</td>'  # noqa: E501
+            f'<td width="40%" style="border-bottom:1px solid {palette.border};font-size:0;line-height:0;">&nbsp;</td>'  # noqa: E501
+            f'<td align="center" style="padding:0 10px;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:{palette.text_dim};white-space:nowrap;">{html.escape(divider_label)}</td>'  # noqa: E501
+            f'<td width="40%" style="border-bottom:1px solid {palette.border};font-size:0;line-height:0;">&nbsp;</td>'  # noqa: E501
             f"</tr></table>"
         )
         magic_block = (
             divider_html
-            + f'<p style="margin:0 0 4px 0;font-size:13px;line-height:1.55;color:{_TEXT_MUTED};text-align:center;">{html.escape(magic_intro)}</p>'  # noqa: E501
-            + _cta_button_html(label=cta_label, url=safe_magic_link, accent=accent)
-            + f'<p style="margin:0 0 6px 0;font-size:12px;line-height:1.55;color:{_TEXT_DIM};text-align:center;">{html.escape(magic_hint)}</p>'  # noqa: E501
+            + f'<p style="margin:0 0 4px 0;font-size:13px;line-height:1.55;color:{palette.text_muted};text-align:center;">{html.escape(magic_intro)}</p>'  # noqa: E501
+            + _cta_button_html(label=cta_label, url=safe_magic_link, palette=palette)
+            + f'<p style="margin:0 0 6px 0;font-size:12px;line-height:1.55;color:{palette.text_dim};text-align:center;">{html.escape(magic_hint)}</p>'  # noqa: E501
         )
 
     body_html = (
         code_block
-        + f'<p style="margin:0 0 8px 0;font-size:13px;line-height:1.55;color:{_TEXT_MUTED};">{expiry_html}</p>'  # noqa: E501
-        + f'<p style="margin:0 0 4px 0;font-size:12px;line-height:1.55;color:{_TEXT_DIM};">{html.escape(security)}</p>'  # noqa: E501
+        + f'<p style="margin:0 0 8px 0;font-size:13px;line-height:1.55;color:{palette.text_muted};">{expiry_html}</p>'  # noqa: E501
+        + f'<p style="margin:0 0 4px 0;font-size:12px;line-height:1.55;color:{palette.text_dim};">{html.escape(security)}</p>'  # noqa: E501
         + magic_block
     )
 
@@ -105,7 +101,7 @@ def render_login_code(
         intro_html=html.escape(intro),
         body_html=body_html,
         footer_html=footer,
-        accent=accent,
+        palette=palette,
     )
     return _email_content(subject=subject, text="\n".join(text_lines), layout=rendered)
 
@@ -121,6 +117,7 @@ def render_account_merged(
 ) -> EmailContent:
     i18n = _resolve_i18n(i18n)
     lang = _normalize_lang(language_code, settings)
+    palette = _theme_palette(settings)
     brand = _brand_title(settings)
     primary = "—" if primary_user_id is None else f"#{primary_user_id}"
     removed = "—" if removed_user_id is None else f"#{removed_user_id}"
@@ -147,8 +144,8 @@ def render_account_merged(
         (_t_text(i18n, lang, "email_account_merged_row_end_date"), end_date),
     ]
     body_html = (
-        _info_rows_html(rows)
-        + f'<p style="margin:0;font-size:12px;line-height:1.55;color:{_TEXT_DIM};">{html.escape(note)}</p>'  # noqa: E501
+        _info_rows_html(rows, palette=palette)
+        + f'<p style="margin:0;font-size:12px;line-height:1.55;color:{palette.text_dim};">{html.escape(note)}</p>'  # noqa: E501
     )
 
     rendered = _layout(
@@ -159,5 +156,6 @@ def render_account_merged(
         intro_html=html.escape(intro),
         body_html=body_html,
         footer_html=footer,
+        palette=palette,
     )
     return _email_content(subject=subject, text=text, layout=rendered)

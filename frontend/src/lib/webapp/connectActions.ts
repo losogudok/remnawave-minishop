@@ -1,3 +1,4 @@
+import { reportOnboardingAction } from "./onboardingSignals";
 import {
   activationConnectLink,
   connectLinkFromSubscription,
@@ -23,17 +24,18 @@ export function createConnectActions({
   showToast,
   t,
 }: ConnectActionDeps) {
-  function openResolvedConnectLink(url: string) {
+  function openResolvedConnectLink(url: string, screen?: "home" | "trial") {
     if (!url) {
       showToast(t("wa_connect_link_unavailable"));
       return false;
     }
     openExternalLink(url);
+    if (screen) reportOnboardingAction("setup_started", screen, "app");
     return true;
   }
 
   function openConnectLink() {
-    return openResolvedConnectLink(connectLinkFromSubscription(getSubscription()));
+    return openResolvedConnectLink(connectLinkFromSubscription(getSubscription()), "home");
   }
 
   function openPublicConnectLink() {
@@ -41,12 +43,16 @@ export function createConnectActions({
   }
 
   function openTrialConnectLink() {
-    return openResolvedConnectLink(trialConnectLink(getTrialActivationResult(), getSubscription()));
+    return openResolvedConnectLink(
+      trialConnectLink(getTrialActivationResult(), getSubscription()),
+      "trial"
+    );
   }
 
   function openActivationConnectLink() {
     return openResolvedConnectLink(
-      activationConnectLink(getSubscription(), getTrialActivationResult())
+      activationConnectLink(getSubscription(), getTrialActivationResult()),
+      "home"
     );
   }
 

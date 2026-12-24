@@ -69,7 +69,8 @@ GIVEAWAY_SETTINGS_FIELDS: list[SettingField] = [
         "general",
         "Giveaway end",
         (
-            "End date and time (in the server APP_TIMEZONE) for counting qualifying "
+            "End date and time (in the server APP_TIMEZONE). After this moment the "
+            "giveaway closes automatically for users and stops counting qualifying "
             "payments and invited friends."
         ),
         placeholder="2026-05-15T23:59:00+03:00",

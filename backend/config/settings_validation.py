@@ -131,6 +131,7 @@ class SettingsValidationMixin:
         "GIVEAWAY_CHANNEL_URL",
         "GIVEAWAY_STARTS_AT",
         "GIVEAWAY_ENDS_AT",
+        "ANDROID_APP_DOWNLOAD_URL",
         "CRYPT4_REDIRECT_URL",
         "PRIVACY_POLICY_URL",
         "USER_AGREEMENT_URL",

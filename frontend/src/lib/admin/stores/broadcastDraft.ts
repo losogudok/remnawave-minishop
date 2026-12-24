@@ -32,27 +32,49 @@ type SettingsFieldLike = { key?: string; value?: unknown; default?: unknown };
 type SettingsSectionLike = { fields?: SettingsFieldLike[] };
 
 /**
- * Resolve whether ``GIVEAWAY_ENABLED`` is currently turned on in admin settings.
+ * Resolve whether the giveaway is currently open for users based on
+ * ``GIVEAWAY_ENABLED`` and ``GIVEAWAY_ENDS_AT`` in admin settings.
  * Returns ``null`` when settings have not loaded yet so the UI does not flash a
  * false warning before the snapshot arrives.
  */
 export function giveawayEnabledFromSettingsSections(
-  sections: SettingsSectionLike[] | null | undefined
+  sections: SettingsSectionLike[] | null | undefined,
+  now: Date = new Date()
 ): boolean | null {
+  let enabled: boolean | null = null;
+  let endsAtRaw: unknown = null;
   for (const section of sections ?? []) {
-    const field = section.fields?.find((item) => item.key === "GIVEAWAY_ENABLED");
-    if (!field) continue;
-    const raw = field.value ?? field.default;
-    if (typeof raw === "boolean") return raw;
-    if (typeof raw === "number") return raw !== 0;
-    const normalized = String(raw ?? "")
-      .trim()
-      .toLowerCase();
-    return (
-      normalized === "true" || normalized === "1" || normalized === "yes" || normalized === "on"
-    );
+    for (const field of section.fields ?? []) {
+      if (field.key === "GIVEAWAY_ENABLED") {
+        const raw = field.value ?? field.default;
+        if (typeof raw === "boolean") enabled = raw;
+        else if (typeof raw === "number") enabled = raw !== 0;
+        else {
+          const normalized = String(raw ?? "")
+            .trim()
+            .toLowerCase();
+          enabled =
+            normalized === "true" ||
+            normalized === "1" ||
+            normalized === "yes" ||
+            normalized === "on";
+        }
+      } else if (field.key === "GIVEAWAY_ENDS_AT") {
+        endsAtRaw = field.value ?? field.default;
+      }
+    }
   }
-  return null;
+  if (enabled !== true) return enabled;
+  const endsAtText = String(endsAtRaw ?? "").trim();
+  if (endsAtText) {
+    const parsedMs = /^\d{4}-\d{2}-\d{2}$/.test(endsAtText)
+      ? Date.parse(`${endsAtText}T23:59:59.999Z`)
+      : Date.parse(endsAtText);
+    if (!Number.isNaN(parsedMs) && now.getTime() > parsedMs) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function buttonDraftValid(button: BroadcastButtonDraft): boolean {

@@ -12,6 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from bot.services.panel_maintenance import PANEL_MAINTENANCE_SETTING_KEYS
 from bot.services.settings_override_service import refresh_overrides_from_db
 from config.settings import Settings
+from config.settings_android_app import ANDROID_APP_DOWNLOAD_SETTING_KEYS
 from config.settings_giveaway import GIVEAWAY_SETTING_KEYS
 from config.telegram_menu import TELEGRAM_MENU_SETTING_KEYS
 
@@ -34,6 +35,7 @@ class TelegramMenuSettingsMiddleware(BaseMiddleware):
                 *TELEGRAM_MENU_SETTING_KEYS,
                 *PANEL_MAINTENANCE_SETTING_KEYS,
                 *GIVEAWAY_SETTING_KEYS,
+                *ANDROID_APP_DOWNLOAD_SETTING_KEYS,
             },
         )
         return await handler(event, data)

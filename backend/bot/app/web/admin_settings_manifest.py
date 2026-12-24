@@ -13,6 +13,7 @@ from math import isfinite
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from bot.app.web.admin_settings_android_app_manifest_fields import ANDROID_APP_SETTINGS_FIELDS
 from bot.app.web.admin_settings_giveaway_manifest_fields import GIVEAWAY_SETTINGS_FIELDS
 from bot.app.web.admin_settings_maintenance_manifest_fields import MAINTENANCE_SETTINGS_FIELDS
 from bot.app.web.admin_settings_manifest_fields import SETTINGS_MANIFEST, SettingField
@@ -51,6 +52,7 @@ def aggregated_manifest() -> list[SettingField]:
         *MAINTENANCE_SETTINGS_FIELDS,
         *SETTINGS_MANIFEST,
         *GIVEAWAY_SETTINGS_FIELDS,
+        *ANDROID_APP_SETTINGS_FIELDS,
     ]
     for spec, manifest_field in iter_provider_manifest_fields():
         fields.append(_provider_field_to_setting_field(spec, manifest_field))

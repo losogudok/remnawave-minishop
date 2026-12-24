@@ -44,13 +44,17 @@ async def admin_user_relationships_route(request: web.Request) -> web.Response:
     _require_admin_user_id(request)
     async with get_session_factory(request)() as session:
         users, edges = await load_user_relationships(session)
-        subscriptions, revenue = (
-            await load_relationship_subscription_and_revenue(session) if users else ({}, {})
-        )
+        subscriptions: dict[int, tuple[bool, bool, str | None]] = {}
+        revenue: dict[int, dict[str, float]] = {}
+        if users:
+            subscriptions, revenue = await load_relationship_subscription_and_revenue(session)
         nodes = []
         for user, avatar_updated_at in users:
             user_id = int(user.user_id)
-            is_active, is_expired, tariff_key = subscriptions.get(user_id, (None, False, None))
+            sub_entry = subscriptions.get(user_id)
+            is_active: bool | None = sub_entry[0] if sub_entry is not None else None
+            is_expired = sub_entry[1] if sub_entry is not None else False
+            tariff_key = sub_entry[2] if sub_entry is not None else None
             node = AdminUserRelationshipNodeOut(
                 **AdminUserOut.from_orm_user(user).model_dump(),
                 subscription_active=is_active,

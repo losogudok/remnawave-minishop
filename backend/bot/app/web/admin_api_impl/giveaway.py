@@ -66,6 +66,7 @@ class AdminGiveawayParticipantOut(HttpResponseModel):
 
 class AdminGiveawayOverviewOut(HttpResponseModel):
     enabled: bool
+    ended: bool
     slug: str
     channel_required: bool
     channel_url: str | None = None
@@ -85,6 +86,7 @@ class AdminGiveawayOverviewOut(HttpResponseModel):
     def from_overview(cls, overview: AdminGiveawayOverview) -> AdminGiveawayOverviewOut:
         return cls(
             enabled=overview.enabled,
+            ended=overview.ended,
             slug=overview.slug,
             channel_required=overview.channel_required,
             channel_url=overview.channel_url,

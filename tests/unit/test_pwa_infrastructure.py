@@ -97,10 +97,13 @@ class PwaManifestTests(unittest.TestCase):
         self.assertEqual(payload["background_color"], "#03070b")
         self.assertEqual(payload["theme_color"], "#00fe7a")
         icons = payload["icons"]
-        by_size = {icon["sizes"]: icon for icon in icons}
-        self.assertEqual(by_size["192x192"]["src"], "/icon-192.png")
-        self.assertEqual(by_size["512x512"]["src"], "/icon-512.png")
-        self.assertEqual(by_size["192x192"]["type"], "image/png")
+        by_key = {(icon["sizes"], icon.get("purpose", "any")): icon for icon in icons}
+        self.assertEqual(by_key[("192x192", "any")]["src"], "/icon-192.png")
+        self.assertEqual(by_key[("512x512", "any")]["src"], "/icon-512.png")
+        self.assertEqual(by_key[("192x192", "maskable")]["src"], "/icon-maskable-192.png")
+        self.assertEqual(by_key[("512x512", "maskable")]["src"], "/icon-maskable-512.png")
+        self.assertEqual(by_key[("192x192", "any")]["type"], "image/png")
+        self.assertEqual(by_key[("512x512", "maskable")]["type"], "image/png")
 
     def test_manifest_uses_branding_title_and_primary_color(self):
         request = _request(
@@ -721,6 +724,8 @@ class PwaIconFallbackTests(unittest.TestCase):
         for path, size in (
             ("/icon-192.png", (192, 192)),
             ("/icon-512.png", (512, 512)),
+            ("/icon-maskable-192.png", (192, 192)),
+            ("/icon-maskable-512.png", (512, 512)),
             ("/apple-touch-icon.png", (180, 180)),
         ):
             with self.subTest(path=path):
@@ -731,6 +736,64 @@ class PwaIconFallbackTests(unittest.TestCase):
                 self.assertEqual(response.headers["Cache-Control"], "no-cache")
                 with Image.open(io.BytesIO(response.body)) as image:
                     self.assertEqual(image.size, size)
+
+    def test_maskable_icons_render_opaque_theme_background_for_transparent_logo(self):
+        import tempfile
+
+        digest = "0123456789abcdef"
+        buf = io.BytesIO()
+        logo = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+        for x in range(96, 160):
+            for y in range(96, 160):
+                logo.putpixel((x, y), (255, 107, 0, 255))
+        logo.save(buf, format="PNG")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            icon_dir = Path(tmpdir) / digest
+            icon_dir.mkdir()
+            (icon_dir / "icon-512.png").write_bytes(buf.getvalue())
+
+            with patch.object(webapp_branding, "WEBAPP_FAVICON_DIR", Path(tmpdir)):
+                response = self._get_icon(
+                    "/icon-maskable-512.png",
+                    WEBAPP_FAVICON_USE_CUSTOM=True,
+                    WEBAPP_FAVICON_URL=f"/webapp-favicon/{digest}/icon-180.png",
+                )
+
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.content_type, "image/png")
+        with Image.open(io.BytesIO(response.body)) as rendered:
+            self.assertEqual(rendered.size, (512, 512))
+            self.assertEqual(rendered.mode, "RGB")
+            # Corners use the dark theme background (#03070b), never white.
+            self.assertEqual(rendered.getpixel((0, 0)), (3, 7, 11))
+            self.assertEqual(rendered.getpixel((511, 511)), (3, 7, 11))
+            # Center keeps the orange logo mark scaled into the safe zone.
+            self.assertEqual(rendered.getpixel((256, 256)), (255, 107, 0))
+
+    def test_maskable_icons_preserve_uniform_opaque_brand_background(self):
+        from bot.app.web.webapp.pwa_icons import render_maskable_icon_png
+
+        buf = io.BytesIO()
+        source = Image.new("RGBA", (256, 256), (25, 35, 55, 255))
+        for x in range(80, 176):
+            for y in range(80, 176):
+                source.putpixel((x, y), (255, 255, 255, 255))
+        source.save(buf, format="PNG")
+
+        rendered_bytes = render_maskable_icon_png(buf.getvalue(), 192, background_hex="#03070b")
+        with Image.open(io.BytesIO(rendered_bytes)) as rendered:
+            self.assertEqual(rendered.size, (192, 192))
+            self.assertEqual(rendered.mode, "RGB")
+            self.assertEqual(rendered.getpixel((0, 0)), (25, 35, 55))
+            self.assertEqual(rendered.getpixel((96, 96)), (255, 255, 255))
+
+    def test_maskable_icon_routes_are_edge_protected_and_proxied_by_nginx(self):
+        nginx_conf = Path("deploy/docker/frontend/nginx.conf").read_text(encoding="utf-8")
+        self.assertIn("icon-(?:maskable-)?(?:192|512)\\.png", nginx_conf)
+        for path in ("/icon-maskable-192.png", "/icon-maskable-512.png"):
+            self.assertTrue(webapp_assets._webapp_edge_token_required(path))
+            self.assertEqual(_resolve(path), "webapp_current_favicon_route")
 
     def test_custom_ico_favicon_falls_back_to_bundled_png(self):
         overrides: dict[str, Any] = {

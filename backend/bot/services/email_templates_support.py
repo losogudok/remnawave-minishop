@@ -10,9 +10,6 @@ if TYPE_CHECKING:
     from config.settings import Settings
 
 from .email_templates_common import (
-    _BG,
-    _BORDER,
-    _TEXT,
     EmailContent,
     EmailInlineImage,
     _brand_title,
@@ -20,12 +17,13 @@ from .email_templates_common import (
     _email_content,
     _info_rows_html,
     _layout,
+    _message_box_html,
     _normalize_lang,
     _resolve_i18n,
     _t_html,
     _t_text,
     _telegram_html_to_email_html,
-    _theme_accent,
+    _theme_palette,
 )
 
 
@@ -48,7 +46,7 @@ def _support_email(
     i18n = _resolve_i18n(i18n)
     lang = _normalize_lang(language, settings)
     brand = _brand_title(settings)
-    accent = _theme_accent(settings)
+    palette = _theme_palette(settings)
     safe_url = (ticket_url or "").strip()
     footer = _t_html(i18n, lang, "email_footer_auto", brand=brand)
     localized_rows = [
@@ -56,16 +54,12 @@ def _support_email(
         for label, value in rows
     ]
     preview_html = (
-        _telegram_html_to_email_html(body_preview_html)
+        _telegram_html_to_email_html(body_preview_html, palette=palette)
         if body_preview_html is not None
         else html.escape(body_preview or "")
     )
-    preview_block = (
-        f'<div style="margin:0 0 16px 0;background:{_BG};border:1px solid {_BORDER};'
-        f"border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.55;color:{_TEXT};"
-        f'white-space:pre-wrap;">{preview_html}</div>'
-    )
-    body_parts = [_info_rows_html(localized_rows), preview_block]
+    preview_block = _message_box_html(preview_html, palette=palette)
+    body_parts = [_info_rows_html(localized_rows, palette=palette), preview_block]
     all_images = (*((image,) if image is not None else ()), *images)
     for attachment in all_images:
         image_alt = _t_text(i18n, lang, "email_message_image_alt")
@@ -73,10 +67,10 @@ def _support_email(
         body_parts.append(
             f'<img src="cid:{safe_cid}" alt="{html.escape(image_alt, quote=True)}" '
             f'style="display:block;width:100%;height:auto;margin:0 0 16px 0;'
-            f'border-radius:14px;border:1px solid {_BORDER};" />'
+            f'border-radius:14px;border:1px solid {palette.border};" />'
         )
     if safe_url:
-        body_parts.append(_cta_button_html(label=cta_label, url=safe_url, accent=accent))
+        body_parts.append(_cta_button_html(label=cta_label, url=safe_url, palette=palette))
     rendered = _layout(
         settings=settings,
         language_code=lang,
@@ -85,7 +79,7 @@ def _support_email(
         intro_html=html.escape(intro),
         body_html="".join(body_parts),
         footer_html=footer,
-        accent=accent,
+        palette=palette,
     )
     text_lines = [
         intro,

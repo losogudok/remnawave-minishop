@@ -17,6 +17,7 @@ from bot.services.giveaway_service import (
     check_giveaway_channel_membership,
     get_user_giveaway_status,
     giveaway_slug,
+    is_giveaway_ended,
     parse_channel_target,
     record_giveaway_join,
 )
@@ -120,6 +121,8 @@ async def giveaway_join_route(request: web.Request) -> web.Response:
     settings = get_settings(request)
     if not settings.GIVEAWAY_ENABLED:
         return _json_error(403, "giveaway_disabled", "Giveaway is disabled")
+    if is_giveaway_ended(settings):
+        return _json_error(403, "giveaway_ended", "Giveaway has ended")
 
     async with get_session_factory(request)() as session:
         user = await user_dal.get_user_by_id(session, user_id)

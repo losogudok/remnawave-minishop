@@ -25,6 +25,8 @@ _RESERVED_ROOT_SEGMENTS = frozenset(
         "home",
         "icon-192.png",
         "icon-512.png",
+        "icon-maskable-192.png",
+        "icon-maskable-512.png",
         "install",
         "invite",
         "login",

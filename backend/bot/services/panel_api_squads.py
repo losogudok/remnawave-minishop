@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
 from bot.services.panel_api_compat import PanelApiCompatibility, numeric_panel_user_id
@@ -400,11 +401,8 @@ class PanelApiSquadMutationMixin:
             await asyncio.sleep(0.05)
         return {"byUuid": by_uuid, "byName": by_name}
 
-    async def get_node_summary(self, node_uuid: str) -> dict[str, str | None] | None:
-        """Resolve one known node from the directory without exposing its addresses."""
-        wanted = str(node_uuid or "").strip().lower()
-        if not wanted:
-            return None
+    async def iter_node_directory(self) -> AsyncIterator[dict[str, Any]]:
+        """Yield panel nodes without logging their configuration."""
         for start in range(0, 6400, 100):
             data = await self._request(
                 "GET",
@@ -414,7 +412,7 @@ class PanelApiSquadMutationMixin:
                 log_full_response=False,
             )
             if not data or data.get("error"):
-                return None
+                return
             response = data.get("response")
             rows = (
                 response
@@ -426,22 +424,29 @@ class PanelApiSquadMutationMixin:
                 )
             )
             if not isinstance(rows, list):
-                return None
+                return
             for row in rows:
-                if not isinstance(row, dict):
-                    continue
-                identity = row.get("uuid", row.get("nodeUuid", row.get("node_uuid")))
-                if isinstance(identity, str) and identity.strip().lower() == wanted:
-                    return {
-                        "uuid": identity,
-                        "name": row.get("name") if isinstance(row.get("name"), str) else None,
-                        "countryCode": row.get("countryCode")
-                        if isinstance(row.get("countryCode"), str)
-                        else None,
-                    }
+                if isinstance(row, dict):
+                    yield row
             if len(rows) < 100:
-                return None
+                return
             await asyncio.sleep(0.05)
+
+    async def get_node_summary(self, node_uuid: str) -> dict[str, str | None] | None:
+        """Resolve one known node from the directory without exposing its addresses."""
+        wanted = str(node_uuid or "").strip().lower()
+        if not wanted:
+            return None
+        async for row in self.iter_node_directory():
+            identity = row.get("uuid", row.get("nodeUuid", row.get("node_uuid")))
+            if isinstance(identity, str) and identity.strip().lower() == wanted:
+                return {
+                    "uuid": identity,
+                    "name": row.get("name") if isinstance(row.get("name"), str) else None,
+                    "countryCode": row.get("countryCode")
+                    if isinstance(row.get("countryCode"), str)
+                    else None,
+                }
         return None
 
     async def get_nodes_statistics(self) -> dict[str, Any] | None:

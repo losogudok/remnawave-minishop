@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { reportOnboardingAction } from "./onboardingSignals";
 import { createConnectActions } from "./connectActions.js";
+vi.mock("./onboardingSignals", () => ({ reportOnboardingAction: vi.fn() }));
+
 type TestOverrides = { [key: string]: Record<string, unknown> | undefined };
 
 function makeActions(overrides: TestOverrides = {}) {
@@ -23,6 +26,23 @@ function makeActions(overrides: TestOverrides = {}) {
 }
 
 describe("createConnectActions", () => {
+  it("tracks setup only for resolved account links, without passing the link", () => {
+    vi.mocked(reportOnboardingAction).mockClear();
+    const { actions } = makeActions();
+    const missing = makeActions({ state: { subscription: null, trialActivationResult: null } });
+    actions.openPublicConnectLink();
+    missing.actions.openActivationConnectLink();
+    expect(reportOnboardingAction).not.toHaveBeenCalled();
+    actions.openActivationConnectLink();
+    actions.openConnectLink();
+    actions.openTrialConnectLink();
+    expect(vi.mocked(reportOnboardingAction).mock.calls).toEqual([
+      ["setup_started", "home", "app"],
+      ["setup_started", "home", "app"],
+      ["setup_started", "trial", "app"],
+    ]);
+  });
+
   it("opens resolved connect links and reports unavailable links", () => {
     const { actions, deps } = makeActions();
 

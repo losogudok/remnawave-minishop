@@ -71,6 +71,21 @@ def _attach_payment_methods_to_plans(
     return plans
 
 
+def serialize_login_trial(settings: Settings) -> dict[str, int | float] | None:
+    """Only advertise the public, unpaid trial. Eligibility is checked after login."""
+    if (
+        not settings.TRIAL_ENABLED
+        or settings.TRIAL_PAYMENT_ENABLED
+        or settings.REGISTRATION_INVITE_ONLY_ENABLED
+        or settings.TRIAL_DURATION_DAYS <= 0
+    ):
+        return None
+    return {
+        "days": settings.TRIAL_DURATION_DAYS,
+        "traffic_gb": max(0.0, float(settings.TRIAL_TRAFFIC_LIMIT_GB or 0)),
+    }
+
+
 def _serialize_trial_payment_plan(settings: Settings) -> dict[str, Any] | None:
     if not settings.TRIAL_PAYMENT_ENABLED:
         return None

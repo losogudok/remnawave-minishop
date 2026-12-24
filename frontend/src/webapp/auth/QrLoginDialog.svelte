@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportAuthStep } from "$lib/webapp/onboardingSignals";
   /**
    * The waiting side of QR sign-in. It only ever talks to the shop, so it works
    * on a device that cannot reach Telegram: show the code, wait for a signed-in
@@ -53,7 +54,10 @@
   async function begin(silent = false): Promise<void> {
     stopPolling();
     const current = ++generation;
-    if (!silent) silentRefreshes = 0;
+    if (!silent) {
+      silentRefreshes = 0;
+      reportAuthStep("auth_started", "qr");
+    }
     stage = "loading";
     requestId = "";
     matchNumber = null;
@@ -69,7 +73,10 @@
       stage = "qr";
       schedule(current);
     } catch {
-      if (current === generation) stage = "error";
+      if (current === generation) {
+        reportAuthStep("auth_failed", "qr", "request");
+        stage = "error";
+      }
     }
   }
 
@@ -91,13 +98,16 @@
       schedule(current);
     } else if (result.status === "approved") {
       stage = "approved";
+      reportAuthStep("auth_completed", "qr");
       finishQrLogin();
     } else if (result.status === "denied") {
+      reportAuthStep("auth_failed", "qr", "cancelled");
       stage = "denied";
     } else if (stage === "qr" && silentRefreshes < MAX_SILENT_REFRESHES) {
       silentRefreshes += 1;
       void begin(true);
     } else {
+      reportAuthStep("auth_failed", "qr", "timeout");
       stage = "expired";
     }
   }

@@ -39,6 +39,7 @@ from .constants import (
     WEBAPP_LOGO_MAX_BYTES,
     WEBAPP_THEME_ASSET_CONTENT_TYPES,
 )
+from .pwa_icons import pwa_background_color, render_maskable_icon_png
 
 _TEXT_FILE_CACHE: dict[tuple[str, bool], tuple[int, int, str]] = {}
 _BINARY_FILE_CACHE: dict[str, tuple[int, int, bytes]] = {}
@@ -228,6 +229,10 @@ async def webapp_current_favicon_route(request: web.Request) -> web.Response:
         raise web.HTTPNotFound(text="webapp_favicon_not_found")
 
     favicon_url = _resolve_webapp_favicon_url(settings, _resolve_webapp_logo_url(settings))
+    maskable_size = _webapp_maskable_icon_size(target_filename)
+    if maskable_size is not None:
+        return _webapp_maskable_favicon_response(settings, favicon_url, maskable_size)
+
     digest = _webapp_generated_favicon_digest(favicon_url)
     if digest:
         response = _webapp_favicon_file_response(digest, target_filename)
@@ -260,9 +265,84 @@ def _webapp_root_favicon_target_filename(filename: str) -> str:
         "favicon.ico",
         "icon-192.png",
         "icon-512.png",
+        "icon-maskable-192.png",
+        "icon-maskable-512.png",
     }:
         return filename
     return ""
+
+
+def _webapp_maskable_icon_size(target_filename: str) -> int | None:
+    if target_filename == "icon-maskable-192.png":
+        return 192
+    if target_filename == "icon-maskable-512.png":
+        return 512
+    return None
+
+
+def _read_maskable_source_bytes(settings: Settings, favicon_url: str) -> bytes | None:
+    digest = _webapp_generated_favicon_digest(favicon_url)
+    if digest:
+        for candidate in ("icon-512.png", "icon-192.png", "apple-touch-icon.png"):
+            try:
+                response = _webapp_favicon_file_response(digest, candidate)
+            except web.HTTPNotFound:
+                continue
+            if isinstance(response.body, (bytes, bytearray)) and response.body:
+                return bytes(response.body)
+
+    uploaded_filename = _uploaded_webapp_logo_filename(favicon_url)
+    if uploaded_filename and not uploaded_filename.endswith(".svg"):
+        try:
+            response = _uploaded_webapp_logo_response(uploaded_filename)
+        except web.HTTPNotFound:
+            pass
+        else:
+            if isinstance(response.body, (bytes, bytearray)) and response.body:
+                return bytes(response.body)
+
+    raw_logo_url = (settings.WEBAPP_LOGO_URL or "").strip()
+    if raw_logo_url and _is_proxyable_webapp_logo_url(raw_logo_url):
+        cached = _read_webapp_logo_from_disk(raw_logo_url)
+        if cached and "svg" not in cached[1]:
+            return cached[0]
+
+    try:
+        default_resp = _webapp_default_favicon_file_response("icon-512.png")
+    except web.HTTPNotFound:
+        return None
+    if isinstance(default_resp.body, (bytes, bytearray)) and default_resp.body:
+        return bytes(default_resp.body)
+    return None
+
+
+def _webapp_maskable_favicon_response(
+    settings: Settings,
+    favicon_url: str,
+    size: int,
+) -> web.Response:
+    bg_hex = pwa_background_color(settings)
+    source_bytes = _read_maskable_source_bytes(settings, favicon_url)
+    rendered: bytes | None = None
+    if source_bytes:
+        try:
+            rendered = render_maskable_icon_png(source_bytes, size, background_hex=bg_hex)
+        except ValueError:
+            rendered = None
+    if rendered is None:
+        try:
+            fallback_resp = _webapp_default_favicon_file_response("icon-512.png")
+            if isinstance(fallback_resp.body, (bytes, bytearray)) and fallback_resp.body:
+                rendered = render_maskable_icon_png(
+                    bytes(fallback_resp.body), size, background_hex=bg_hex
+                )
+        except (web.HTTPNotFound, ValueError):
+            rendered = None
+    if not rendered:
+        raise web.HTTPNotFound(text="webapp_favicon_not_found")
+    response = web.Response(body=rendered, content_type="image/png")
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 def _webapp_generated_favicon_digest(favicon_url: str) -> str:

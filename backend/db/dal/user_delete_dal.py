@@ -45,6 +45,7 @@ from ..models import (
     WebAuthnChallenge,
 )
 from ..partner_models import PartnerApplication, PartnerClient, PartnerProfile
+from ..vpn_block_report_models import VpnBlockReport
 from ..web_push_models import WebPushDelivery, WebPushSubscription
 from .user_reads_dal import get_user_by_id
 
@@ -77,6 +78,9 @@ async def delete_user_and_relations(session: AsyncSession, user_id: int) -> bool
     )
     await session.execute(delete(WebAuthnChallenge).where(WebAuthnChallenge.user_id == user_id))
     await session.execute(delete(QrLoginRequest).where(QrLoginRequest.user_id == user_id))
+    # Diagnostics contain an account ID and carrier/server metadata. Remove
+    # them in the same transaction, rather than leaving orphaned personal data.
+    await session.execute(delete(VpnBlockReport).where(VpnBlockReport.user_id == user_id))
 
     # Remove the account's privileges and aliases, retaining other accounts'
     # role history without references to the deleted actor.

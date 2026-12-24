@@ -86,6 +86,7 @@ export type WebappConfig = BootstrapResponse["config"] &
     userThemeModeEnabled?: boolean;
   };
 export const FALLBACK_WEBAPP_CONFIG: WebappConfig = {
+  loginTrial: null,
   maintenanceModeEnabled: false,
   adminCssAsset: "",
   adminThemeEffectsEnabled: false,

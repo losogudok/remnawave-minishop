@@ -89,6 +89,7 @@ globalThis.fetch = async (url, options = {}) => {
   }
   fetches.push({
     url: target,
+    keepalive: options.keepalive === true,
     method: options.method || 'GET',
     headers,
     body,

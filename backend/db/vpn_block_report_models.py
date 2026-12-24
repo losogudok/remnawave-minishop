@@ -72,3 +72,5 @@ class VpnBlockReport(Base):
     failure_detail = Column(String(240), nullable=False, default="")
     direct_probe_ok = Column(Boolean, nullable=False, default=True)
     probe_latency_ms = Column(Integer, nullable=True)
+    # Server-observed panel state at receipt, never supplied by the reporter.
+    node_status = Column(String(16), nullable=False, default="unknown", server_default="unknown")

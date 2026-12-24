@@ -45,6 +45,7 @@ class AccountDeleteRouteTests(unittest.IsolatedAsyncioTestCase):
         settings = SimpleNamespace(
             WEBAPP_ENABLED=True,
             DEFAULT_LANGUAGE="en",
+            WEBAPP_TITLE="FreemanVPN",
             support_settings=SimpleNamespace(link="https://t.me/support"),
         )
         app: dict[str, object] = {
@@ -212,7 +213,9 @@ class AccountDeleteRouteTests(unittest.IsolatedAsyncioTestCase):
         html_body = response.text or ""
         self.assertIn("nonce-123", html_body)
         self.assertIn("/api/account/delete", html_body)
-        self.assertIn("54-FZ", html_body)
+        self.assertIn("<h1>FreemanVPN - Account deletion</h1>", html_body)
+        self.assertIn("Transaction references", html_body)
+        self.assertNotIn("up to 5 years", html_body)
         self.assertIn("https://t.me/support", html_body)
 
     async def test_delete_user_archives_succeeded_payments_without_pii(self) -> None:

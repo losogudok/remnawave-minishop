@@ -5,13 +5,14 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.sql.elements import ColumnElement
 
 from db.vpn_block_report_models import VpnBlockReport
 
+from .incidents import Incident, address, endpoint_columns, summarize_incidents
 from .ip_resolver import IpGeoInfo
 
 VALID_PLATFORMS = frozenset({"android", "ios", "macos", "windows", "linux"})
@@ -52,10 +53,13 @@ class VpnBlockReportInput:
     direct_probe_ok: bool
     probe_latency_ms: int | None
     geo: IpGeoInfo
+    node_status: str = "unknown"
 
 
 @dataclass(frozen=True)
 class VpnBlockServerSummary:
+    server_port: int | None
+    server_transport: str
     server_name: str
     server_address: str
     server_protocol: str
@@ -81,6 +85,8 @@ class VpnBlockOperatorSummary:
 
 @dataclass(frozen=True)
 class VpnBlockServerOperatorSummary:
+    server_port: int | None
+    server_transport: str
     server_name: str
     server_address: str
     network_transport: str
@@ -98,10 +104,37 @@ class VpnBlockServerOperatorSummary:
 class VpnBlockSummary:
     window_hours: int
     total_reports: int
+    unique_servers: int
+    unique_asns: int
+    total_incidents: int
+    suspected_incidents: int
+    incidents: list[Incident]
     unique_users: int
     by_server: list[VpnBlockServerSummary]
     by_operator: list[VpnBlockOperatorSummary]
     by_server_operator: list[VpnBlockServerOperatorSummary]
+
+
+def _conditions(
+    cutoff: datetime,
+    server_address: str,
+    mcc_mnc: str,
+    client_asn: str,
+    network_transport: str,
+    failure_stage: str,
+) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = [VpnBlockReport.created_at >= cutoff]
+    if server_address.strip():
+        conditions.append(address == server_address.strip().lower())
+    if mcc_mnc.strip():
+        conditions.append(VpnBlockReport.mcc_mnc == mcc_mnc.strip())
+    if client_asn.strip():
+        conditions.append(VpnBlockReport.client_asn == client_asn.strip().upper())
+    if network_transport.strip():
+        conditions.append(VpnBlockReport.network_transport == network_transport.strip().lower())
+    if failure_stage.strip():
+        conditions.append(VpnBlockReport.failure_stage == failure_stage.strip().lower())
+    return conditions
 
 
 class VpnBlockReportStore:
@@ -130,7 +163,19 @@ class VpnBlockReportStore:
                     select(VpnBlockReport)
                     .where(
                         VpnBlockReport.user_id == int(payload.user_id),
-                        VpnBlockReport.server_address == payload.server_address,
+                        address == payload.server_address.lower(),
+                        VpnBlockReport.server_port == payload.server_port,
+                        VpnBlockReport.server_protocol == payload.server_protocol,
+                        VpnBlockReport.server_transport == payload.server_transport,
+                        VpnBlockReport.server_security == payload.server_security,
+                        VpnBlockReport.node_status == payload.node_status,
+                        VpnBlockReport.client_asn == payload.geo.asn,
+                        VpnBlockReport.network_transport == payload.network_transport,
+                        *(
+                            [VpnBlockReport.server_name == payload.server_name]
+                            if not payload.server_address
+                            else []
+                        ),
                         VpnBlockReport.failure_stage == payload.failure_stage,
                         VpnBlockReport.failure_reason == payload.failure_reason,
                         VpnBlockReport.created_at >= cutoff,
@@ -146,6 +191,7 @@ class VpnBlockReportStore:
                 id=uuid.uuid4().hex,
                 user_id=int(payload.user_id),
                 created_at=current,
+                node_status=payload.node_status,
                 platform=payload.platform,
                 app_version=payload.app_version,
                 app_flavor=payload.app_flavor,
@@ -194,17 +240,9 @@ class VpnBlockReportStore:
         bounded_offset = max(0, int(offset))
         cutoff = (now or datetime.now(UTC)) - timedelta(hours=window_hours)
 
-        conditions: list[Any] = [VpnBlockReport.created_at >= cutoff]
-        if server_address.strip():
-            conditions.append(VpnBlockReport.server_address == server_address.strip())
-        if mcc_mnc.strip():
-            conditions.append(VpnBlockReport.mcc_mnc == mcc_mnc.strip())
-        if client_asn.strip():
-            conditions.append(VpnBlockReport.client_asn == client_asn.strip().upper())
-        if network_transport.strip():
-            conditions.append(VpnBlockReport.network_transport == network_transport.strip().lower())
-        if failure_stage.strip():
-            conditions.append(VpnBlockReport.failure_stage == failure_stage.strip().lower())
+        conditions = _conditions(
+            cutoff, server_address, mcc_mnc, client_asn, network_transport, failure_stage
+        )
 
         async with self._session_factory() as session:
             count_stmt = select(func.count()).select_from(VpnBlockReport).where(*conditions)
@@ -223,6 +261,11 @@ class VpnBlockReportStore:
         self,
         *,
         hours: int = 24,
+        server_address: str = "",
+        mcc_mnc: str = "",
+        client_asn: str = "",
+        network_transport: str = "",
+        failure_stage: str = "",
         limit: int = 50,
         now: datetime | None = None,
     ) -> VpnBlockSummary:
@@ -230,34 +273,43 @@ class VpnBlockReportStore:
         bounded_limit = min(max(1, int(limit)), 200)
         cutoff = (now or datetime.now(UTC)) - timedelta(hours=window_hours)
 
+        conditions = _conditions(
+            cutoff, server_address, mcc_mnc, client_asn, network_transport, failure_stage
+        )
+
         async with self._session_factory() as session:
             totals_stmt = select(
                 func.count(VpnBlockReport.id),
                 func.count(func.distinct(VpnBlockReport.user_id)),
-            ).where(VpnBlockReport.created_at >= cutoff)
+                func.count(func.distinct(func.nullif(VpnBlockReport.client_asn, ""))),
+            ).where(*conditions)
             totals_row = (await session.execute(totals_stmt)).one()
             total_reports = int(totals_row[0] or 0)
             unique_users = int(totals_row[1] or 0)
 
+            endpoints = select(*endpoint_columns).where(*conditions).distinct().subquery()
+            unique_servers = (
+                await session.execute(select(func.count()).select_from(endpoints))
+            ).scalar_one()
+            incidents = await summarize_incidents(session, cutoff, conditions, bounded_limit)
             server_count = func.count(VpnBlockReport.id).label("reports")
             server_users = func.count(func.distinct(VpnBlockReport.user_id)).label("unique_users")
             server_last = func.max(VpnBlockReport.created_at).label("last_seen_at")
             by_server_stmt = (
                 select(
-                    VpnBlockReport.server_name,
-                    VpnBlockReport.server_address,
+                    func.min(VpnBlockReport.server_name),
+                    address,
                     VpnBlockReport.server_protocol,
                     VpnBlockReport.server_security,
                     server_count,
                     server_users,
                     server_last,
+                    VpnBlockReport.server_port,
+                    VpnBlockReport.server_transport,
                 )
-                .where(VpnBlockReport.created_at >= cutoff)
+                .where(*conditions)
                 .group_by(
-                    VpnBlockReport.server_name,
-                    VpnBlockReport.server_address,
-                    VpnBlockReport.server_protocol,
-                    VpnBlockReport.server_security,
+                    *endpoint_columns,
                 )
                 .order_by(desc(server_users), desc(server_count), desc(server_last))
                 .limit(bounded_limit)
@@ -280,7 +332,7 @@ class VpnBlockReportStore:
                     op_users,
                     op_last,
                 )
-                .where(VpnBlockReport.created_at >= cutoff)
+                .where(*conditions)
                 .group_by(
                     VpnBlockReport.network_transport,
                     VpnBlockReport.operator_name,
@@ -300,8 +352,8 @@ class VpnBlockReportStore:
             pair_last = func.max(VpnBlockReport.created_at).label("last_seen_at")
             by_pair_stmt = (
                 select(
-                    VpnBlockReport.server_name,
-                    VpnBlockReport.server_address,
+                    func.min(VpnBlockReport.server_name),
+                    address,
                     VpnBlockReport.network_transport,
                     VpnBlockReport.operator_name,
                     VpnBlockReport.mcc_mnc,
@@ -311,11 +363,12 @@ class VpnBlockReportStore:
                     pair_count,
                     pair_users,
                     pair_last,
+                    VpnBlockReport.server_port,
+                    VpnBlockReport.server_transport,
                 )
-                .where(VpnBlockReport.created_at >= cutoff)
+                .where(*conditions)
                 .group_by(
-                    VpnBlockReport.server_name,
-                    VpnBlockReport.server_address,
+                    *endpoint_columns,
                     VpnBlockReport.network_transport,
                     VpnBlockReport.operator_name,
                     VpnBlockReport.mcc_mnc,
@@ -331,6 +384,11 @@ class VpnBlockReportStore:
         return VpnBlockSummary(
             window_hours=window_hours,
             total_reports=total_reports,
+            unique_servers=unique_servers,
+            unique_asns=int(totals_row[2] or 0),
+            total_incidents=incidents.total,
+            suspected_incidents=incidents.suspected,
+            incidents=incidents.latest,
             unique_users=unique_users,
             by_server=[
                 VpnBlockServerSummary(
@@ -341,6 +399,8 @@ class VpnBlockReportStore:
                     reports=int(r[4] or 0),
                     unique_users=int(r[5] or 0),
                     last_seen_at=r[6],
+                    server_port=r[7],
+                    server_transport=r[8],
                 )
                 for r in by_server_rows
             ],
@@ -372,6 +432,8 @@ class VpnBlockReportStore:
                     reports=int(r[8] or 0),
                     unique_users=int(r[9] or 0),
                     last_seen_at=r[10],
+                    server_port=r[11],
+                    server_transport=r[12],
                 )
                 for r in by_pair_rows
             ],

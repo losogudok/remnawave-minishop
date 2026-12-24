@@ -28,7 +28,7 @@ VPN_FIRST_CONNECTED = "vpn_first_connected"
 
 ALLOWED_EVENT_NAMES = frozenset({SIGN_UP, TRIAL_STARTED, PURCHASE, VPN_FIRST_CONNECTED})
 ALLOWED_EVENT_PARAMS: dict[str, frozenset[str]] = {
-    SIGN_UP: frozenset(),
+    SIGN_UP: frozenset({"method"}),
     TRIAL_STARTED: frozenset({"days", "traffic_gb"}),
     PURCHASE: frozenset({"transaction_id", "value", "currency", "sale_mode", "months"}),
     VPN_FIRST_CONNECTED: frozenset(),
@@ -138,7 +138,16 @@ def sanitize_event_params(name: str, params: dict[str, Any] | None) -> dict[str,
         if key not in params:
             continue
         value = params[key]
-        if key == "days":
+        if key == "method":
+            if isinstance(value, str) and value in {
+                "telegram",
+                "email",
+                "google",
+                "yandex",
+                "discord",
+            }:
+                cleaned[key] = value
+        elif key == "days":
             parsed = _safe_int(value, maximum=3650)
             if parsed is not None:
                 cleaned[key] = parsed

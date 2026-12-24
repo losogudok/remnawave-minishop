@@ -44,6 +44,12 @@ for (const width of [1280, 390]) {
       page,
     }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
+      const step1Caption =
+        "Откройте приложение и войдите в аккаунт. На главном экране откройте раздел подключения";
+      const step2Caption =
+        "Нажмите «Автовыбор», чтобы открыть список доступных серверов и выбрать ближайший";
+      const step3Caption =
+        "Нажмите «Подключить» и подтвердите системный запрос на создание VPN-профиля";
       await page.route("**/subscription-guides-config.json", async (route) => {
         const response = await route.fetch();
         const config = (await response.json()) as InstallGuidesConfig;
@@ -52,9 +58,9 @@ for (const width of [1280, 390]) {
         const v2rayng = apps.find((app) => app.name === "v2rayNG");
         if (!happ || !v2rayng) throw new Error("Missing Android clients in demo fixture");
         happ.screenshots = [
-          { src: screenshotSource("#2d9cff"), order: 3, captions: { ru: "Запуск VPN" } },
-          { src: screenshotSource("#3ecf8e"), order: 2, captions: { ru: "Подписка" } },
-          { src: screenshotSource("#68736f"), order: 1, captions: { ru: "Установка" } },
+          { src: screenshotSource("#2d9cff"), order: 3, captions: { ru: step3Caption } },
+          { src: screenshotSource("#3ecf8e"), order: 2, captions: { ru: step2Caption } },
+          { src: screenshotSource("#68736f"), order: 1, captions: { ru: step1Caption } },
         ];
         v2rayng.screenshots = [{ src: screenshotSource("#68736f"), order: 1 }];
         await route.fulfill({ response, json: config });
@@ -70,7 +76,7 @@ for (const width of [1280, 390]) {
       const next = gallery.getByRole("button", { name: "Следующий скриншот" });
       await expect(status).toHaveText("Шаг 1 из 3");
       await expect(previous).toBeDisabled();
-      await expect(gallery.getByRole("button", { name: "1. Установка" })).toHaveAttribute(
+      await expect(gallery.getByRole("button", { name: `1. ${step1Caption}` })).toHaveAttribute(
         "aria-current",
         "step"
       );
@@ -81,7 +87,24 @@ for (const width of [1280, 390]) {
       const parentBox = (await gallery.locator("..").boundingBox())!;
       expect(Math.abs(galleryBox.width - parentBox.width)).toBeLessThan(2);
       const viewportBox = (await viewport.boundingBox())!;
-      const firstSlideBox = (await gallery.locator(".install-gallery-item").first().boundingBox())!;
+      const firstSlide = gallery.locator(".install-gallery-item").first();
+      const firstSlideBox = (await firstSlide.boundingBox())!;
+      const firstImgBox = (await firstSlide.locator("img").boundingBox())!;
+      const firstHeadingBox = (await firstSlide.locator(".slide-heading").boundingBox())!;
+      const firstZoomBox = (await firstSlide.locator(".slide-heading svg").boundingBox())!;
+      const firstFooterBox = (await firstSlide.locator(".slide-footer").boundingBox())!;
+      expect(firstImgBox.width).toBeLessThanOrEqual(firstSlideBox.width);
+      expect(firstImgBox.x).toBeGreaterThanOrEqual(firstSlideBox.x - 1);
+      expect(firstImgBox.x + firstImgBox.width).toBeLessThanOrEqual(
+        firstSlideBox.x + firstSlideBox.width + 1
+      );
+      expect(firstHeadingBox.width).toBeLessThanOrEqual(firstSlideBox.width);
+      expect(firstZoomBox.x + firstZoomBox.width).toBeLessThanOrEqual(
+        firstSlideBox.x + firstSlideBox.width + 1
+      );
+      expect(firstFooterBox.x + firstFooterBox.width).toBeLessThanOrEqual(
+        firstSlideBox.x + firstSlideBox.width + 1
+      );
       const gutter = await gallery.evaluate((element) =>
         parseFloat(getComputedStyle(element.querySelector(".gallery-header")!).paddingLeft)
       );
@@ -104,7 +127,7 @@ for (const width of [1280, 390]) {
       await gallery.screenshot({ path: testInfo.outputPath("screenshot-steps.png") });
 
       await activeSlide.press("Enter");
-      const viewer = page.getByRole("dialog", { name: "Подписка" });
+      const viewer = page.getByRole("dialog", { name: step2Caption });
       await viewer.getByRole("button", { name: "Увеличить", exact: true }).click();
       await expect(viewer.getByText("125%")).toBeVisible();
       await page.keyboard.press("Escape");
@@ -115,7 +138,7 @@ for (const width of [1280, 390]) {
       await page.mouse.wheel(slideBox.width, 0);
       await expect(status).toHaveText("Шаг 3 из 3");
       await expect(next).toBeDisabled();
-      await gallery.getByRole("button", { name: "1. Установка" }).click();
+      await gallery.getByRole("button", { name: `1. ${step1Caption}` }).click();
       await expect(status).toHaveText("Шаг 1 из 3");
 
       await page.locator(".install-app-button").filter({ hasText: "v2rayNG" }).click();

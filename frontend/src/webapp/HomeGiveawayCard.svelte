@@ -66,6 +66,7 @@
       }
     } catch {
       feedbackKey = "wa_giveaway_notice_error";
+      void refreshStatus();
     } finally {
       joining = false;
     }

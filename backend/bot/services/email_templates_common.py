@@ -1,10 +1,11 @@
 """Branded HTML email templates that mirror the subscription Mini App look.
 
-The web app uses a dark theme with a configurable accent colour
-admin-configured accent colour and logo. The same
-accent + logo are reused here so emails feel like part of the product. All
-copy goes through the shared `JsonI18n` instance so translations live in
-``locales/<lang>.json`` next to the rest of the bot strings.
+The web app supports light and dark themes with admin-configured tokens, accent
+colour, and logo. Email templates resolve the active Web App theme palette so
+emails match the configured product look with readable contrast in both light
+and dark colour schemes. All copy goes through the shared `JsonI18n` instance
+so translations live in ``locales/<lang>.json`` next to the rest of the bot
+strings.
 """
 
 from __future__ import annotations
@@ -22,19 +23,20 @@ from urllib.parse import urlsplit
 
 from bot.utils.custom_emoji import custom_emoji_html_error, custom_emoji_unicode_html
 
+from .email_theme_palette import (
+    _BG,
+    _CARD_BG,
+    _default_dark_palette,
+    _EmailPalette,
+    _hex_to_rgba,
+    _theme_palette,
+)
+
 if TYPE_CHECKING:
     from PIL.Image import Image as PILImage
 
     from config.settings import Settings
 
-_BG = "#05070a"
-_CARD_BG = "#0e1116"
-_BORDER = "#1a1f27"
-_TEXT = "#e6e9ef"
-_TEXT_MUTED = "#9aa3b2"
-_TEXT_DIM = "#5d6573"
-_DEFAULT_ACCENT = "#00fe7a"
-_HEX_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 _EMAIL_LOGO_CONTENT_ID = "webapp-logo@remnawave-minishop"
 _EMAIL_LOGO_DISPLAY_SIZE = 64
 _EMAIL_LOGO_RASTER_SIZE = 128
@@ -84,30 +86,41 @@ class EmailContent:
     inline_images: tuple[EmailInlineImage, ...] = ()
 
 
+@dataclass(frozen=True)
+class _EmailLayout:
+    html: str
+    inline_images: tuple[EmailInlineImage, ...] = ()
+
+
 def add_email_preferences_footer(
     content: EmailContent,
     *,
     url: str,
     label: str,
     hint: str,
+    settings: Settings | None = None,
 ) -> EmailContent:
     """Append an email-safe preference link without rebuilding the template."""
 
     safe_url = html.escape(str(url or "").strip(), quote=True)
     if not safe_url:
         return content
+    palette = _theme_palette(settings) if settings is not None else _default_dark_palette()
     safe_label = html.escape(label)
     safe_hint = html.escape(hint)
     footer = (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
         'border="0" style="max-width:480px;margin:0 auto 28px auto;">'
-        '<tr><td align="center" style="padding:16px 20px;border-top:1px solid #1a1f27;'
+        f'<tr><td align="center" style="padding:16px 20px;border-top:1px solid {palette.border};'
         "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,"
         'sans-serif;">'
-        f'<div style="font-size:11px;line-height:1.55;color:#5d6573;">{safe_hint}</div>'
+        f'<div style="font-size:11px;line-height:1.55;color:{palette.text_dim};">'
+        f"{safe_hint}</div>"
         f'<a href="{safe_url}" target="_blank" rel="noopener" '
-        'style="display:inline-block;margin-top:8px;padding:8px 12px;border:1px solid #303844;'
-        'border-radius:9px;color:#9aa3b2;text-decoration:none;font-size:12px;font-weight:600;">'
+        f'style="display:inline-block;margin-top:8px;padding:8px 12px;'
+        f"border:1px solid {palette.border_strong};"
+        f"border-radius:9px;color:{palette.text_muted};"
+        f'text-decoration:none;font-size:12px;font-weight:600;">'
         f"{safe_label}</a></td></tr></table>"
     )
     marker = "</body>"
@@ -118,34 +131,6 @@ def add_email_preferences_footer(
         html=html_body,
         inline_images=content.inline_images,
     )
-
-
-@dataclass(frozen=True)
-class _EmailLayout:
-    html: str
-    inline_images: tuple[EmailInlineImage, ...] = ()
-
-
-def _safe_color(value: str | None) -> str:
-    if not value:
-        return _DEFAULT_ACCENT
-    candidate = value.strip()
-    if _HEX_RE.match(candidate):
-        return candidate
-    return _DEFAULT_ACCENT
-
-
-def _theme_accent(settings: Settings) -> str:
-    primary = _safe_color(settings.WEBAPP_PRIMARY_COLOR)
-    try:
-        catalog = settings.webapp_themes_catalog
-        if catalog is None:
-            return primary
-        from config.webapp_themes_config import effective_webapp_theme_accent
-
-        return _safe_color(effective_webapp_theme_accent(catalog, primary))
-    except Exception:
-        return primary
 
 
 def _public_logo_url(settings: Settings) -> str | None:
@@ -170,7 +155,11 @@ def _uploaded_logo_filename(url: str) -> str | None:
     return filename if _UPLOADED_LOGO_RE.fullmatch(filename) else None
 
 
-def _inline_uploaded_logo(settings: Settings) -> EmailInlineImage | None:
+def _inline_uploaded_logo(
+    settings: Settings,
+    *,
+    background: str = _EMAIL_LOGO_BACKGROUND,
+) -> EmailInlineImage | None:
     filename = _uploaded_logo_filename((settings.WEBAPP_LOGO_URL or "").strip())
     if not filename:
         return None
@@ -190,7 +179,7 @@ def _inline_uploaded_logo(settings: Settings) -> EmailInlineImage | None:
     if not body or len(body) > _WEBAPP_LOGO_MAX_BYTES:
         return None
 
-    payload = _email_logo_payload(filename, content_type, body)
+    payload = _email_logo_payload(filename, content_type, body, background=background)
     if not payload:
         return None
     content_type, body = payload
@@ -206,19 +195,25 @@ def _email_logo_payload(
     filename: str,
     content_type: str,
     body: bytes,
+    *,
+    background: str = _EMAIL_LOGO_BACKGROUND,
 ) -> tuple[str, bytes] | None:
     suffix = Path(filename).suffix.lower()
     if suffix == ".svg":
         return None
 
     if suffix in _EMAIL_LOGO_SAFE_RASTER_EXTENSIONS:
-        png_body = _email_safe_raster_logo_to_png(body)
+        png_body = _email_safe_raster_logo_to_png(body, background=background)
         if png_body and len(png_body) <= _WEBAPP_LOGO_MAX_BYTES:
             return "image/png", png_body
     return content_type, body
 
 
-def _email_safe_raster_logo_to_png(body: bytes) -> bytes | None:
+def _email_safe_raster_logo_to_png(
+    body: bytes,
+    *,
+    background: str = _EMAIL_LOGO_BACKGROUND,
+) -> bytes | None:
     try:
         from PIL import Image, ImageOps, UnidentifiedImageError
     except ImportError:
@@ -246,7 +241,7 @@ def _email_safe_raster_logo_to_png(body: bytes) -> bytes | None:
     canvas = Image.new(
         "RGBA",
         (_EMAIL_LOGO_RASTER_SIZE, _EMAIL_LOGO_RASTER_SIZE),
-        _hex_to_rgba(_EMAIL_LOGO_BACKGROUND),
+        _hex_to_rgba(background),
     )
     left = (_EMAIL_LOGO_RASTER_SIZE - source.width) // 2
     top = (_EMAIL_LOGO_RASTER_SIZE - source.height) // 2
@@ -262,22 +257,12 @@ def _crop_transparent_logo_padding(image: PILImage) -> PILImage:
     return image.crop(bbox) if bbox else image
 
 
-def _hex_to_rgba(value: str) -> tuple[int, int, int, int]:
-    normalized = str(value or "#000000").strip().lstrip("#")
-    if len(normalized) == 3:
-        normalized = "".join(ch * 2 for ch in normalized)
-    if len(normalized) != 6:
-        normalized = "000000"
-    return (
-        int(normalized[0:2], 16),
-        int(normalized[2:4], 16),
-        int(normalized[4:6], 16),
-        255,
-    )
-
-
-def _email_logo(settings: Settings) -> tuple[str | None, tuple[EmailInlineImage, ...]]:
-    inline_logo = _inline_uploaded_logo(settings)
+def _email_logo(
+    settings: Settings,
+    *,
+    background: str = _EMAIL_LOGO_BACKGROUND,
+) -> tuple[str | None, tuple[EmailInlineImage, ...]]:
+    inline_logo = _inline_uploaded_logo(settings, background=background)
     if inline_logo:
         return f"cid:{inline_logo.content_id}", (inline_logo,)
 
@@ -327,12 +312,18 @@ def _layout(
     intro_html: str,
     body_html: str,
     footer_html: str,
-    accent: str | None = None,
+    palette: _EmailPalette | None = None,
 ) -> _EmailLayout:
-    accent = _safe_color(accent) if accent else _theme_accent(settings)
+    resolved_palette = palette or _theme_palette(settings)
+    logo_bg = resolved_palette.card_bg
     brand_title = html.escape(_brand_title(settings))
-    logo_url, inline_images = _email_logo(settings)
+    logo_url, inline_images = _email_logo(settings, background=logo_bg)
     html_lang = html.escape((language_code or "en").replace("_", "-"), quote=True)
+    logo_border = (
+        f"border:1px solid {resolved_palette.border};"
+        if resolved_palette.color_scheme == "light"
+        else ""
+    )
     logo_block = ""
     if logo_url:
         logo_size = _EMAIL_LOGO_DISPLAY_SIZE
@@ -341,49 +332,50 @@ def _layout(
             f'align="center" style="border-collapse:separate;margin:0 auto;">'
             f"<tr>"
             f'<td align="center" valign="middle" width="{logo_size}" height="{logo_size}" '
-            f'bgcolor="{_EMAIL_LOGO_BACKGROUND}" style="width:{logo_size}px;'
-            f"height:{logo_size}px;background:{_EMAIL_LOGO_BACKGROUND};"
-            f"background-color:{_EMAIL_LOGO_BACKGROUND};border-radius:16px;overflow:hidden;"
+            f'bgcolor="{logo_bg}" style="width:{logo_size}px;'
+            f"height:{logo_size}px;background:{logo_bg};"
+            f"background-color:{logo_bg};{logo_border}border-radius:16px;overflow:hidden;"
             f'line-height:0;font-size:0;">'
             f'<img src="{html.escape(logo_url, quote=True)}" width="{logo_size}" '
             f'height="{logo_size}" alt="" style="display:block;width:{logo_size}px;'
             f"height:{logo_size}px;border:0;outline:none;text-decoration:none;"
-            f"border-radius:16px;background:{_EMAIL_LOGO_BACKGROUND};"
-            f'background-color:{_EMAIL_LOGO_BACKGROUND};line-height:0;">'
+            f"border-radius:16px;background:{logo_bg};"
+            f'background-color:{logo_bg};line-height:0;">'
             f"</td></tr></table>"
         )
 
+    scheme = resolved_palette.color_scheme
     layout_html = f"""<!DOCTYPE html>
 <html lang="{html_lang}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark">
-<meta name="supported-color-schemes" content="dark">
+<meta name="color-scheme" content="{scheme}">
+<meta name="supported-color-schemes" content="{scheme}">
 <title>{html.escape(heading)}</title>
 </head>
-<body style="margin:0;padding:0;background:{_BG};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:{_TEXT};">
+<body style="margin:0;padding:0;background:{resolved_palette.bg};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:{resolved_palette.text};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">{html.escape(preheader)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{_BG};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{resolved_palette.bg};">
   <tr>
     <td align="center" style="padding:32px 16px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
         <tr>
           <td align="center" style="padding-bottom:24px;">
             {logo_block}
-            <div style="margin-top:14px;font-family:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;font-weight:800;font-size:22px;line-height:1.05;color:{accent};letter-spacing:0;">{brand_title}</div>
+            <div style="margin-top:14px;font-family:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;font-weight:800;font-size:22px;line-height:1.05;color:{resolved_palette.accent};letter-spacing:0;">{brand_title}</div>
           </td>
         </tr>
         <tr>
-          <td style="background:{_CARD_BG};border:1px solid {_BORDER};border-radius:18px;padding:28px;">
-            <h1 style="margin:0 0 10px 0;font-size:20px;line-height:1.25;font-weight:700;color:#ffffff;">{html.escape(heading)}</h1>
-            <div style="margin:0 0 20px 0;font-size:14px;line-height:1.55;color:{_TEXT_MUTED};">{intro_html}</div>
+          <td style="background:{resolved_palette.card_bg};border:1px solid {resolved_palette.border};border-radius:18px;padding:28px;">
+            <h1 style="margin:0 0 10px 0;font-size:20px;line-height:1.25;font-weight:700;color:{resolved_palette.heading};">{html.escape(heading)}</h1>
+            <div style="margin:0 0 20px 0;font-size:14px;line-height:1.55;color:{resolved_palette.text_muted};">{intro_html}</div>
             {body_html}
           </td>
         </tr>
         <tr>
           <td align="center" style="padding-top:20px;">
-            <div style="font-size:11px;line-height:1.55;color:{_TEXT_DIM};">{footer_html}</div>
+            <div style="font-size:11px;line-height:1.55;color:{resolved_palette.text_dim};">{footer_html}</div>
           </td>
         </tr>
       </table>
@@ -405,40 +397,62 @@ def _email_content(*, subject: str, text: str, layout: _EmailLayout) -> EmailCon
     )
 
 
-def _info_rows_html(rows: Sequence[tuple[str, str]]) -> str:
+def _info_rows_html(
+    rows: Sequence[tuple[str, str]],
+    *,
+    palette: _EmailPalette | None = None,
+) -> str:
     if not rows:
         return ""
+    resolved = palette or _default_dark_palette()
     last = len(rows) - 1
     cells = []
     for index, (label, value) in enumerate(rows):
-        border = "" if index == last else f"border-bottom:1px solid {_BORDER};"
+        border = "" if index == last else f"border-bottom:1px solid {resolved.border};"
         cells.append(
             f"<tr>"
-            f'<td style="padding:11px 0;{border}font-size:12px;color:{_TEXT_DIM};text-transform:uppercase;letter-spacing:0.04em;">{html.escape(label)}</td>'  # noqa: E501
-            f"<td align=\"right\" style=\"padding:11px 0;{border}font-family:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;font-size:14px;font-weight:600;color:{_TEXT};\">{html.escape(value)}</td>"  # noqa: E501
+            f'<td style="padding:11px 0;{border}font-size:12px;color:{resolved.text_dim};text-transform:uppercase;letter-spacing:0.04em;">{html.escape(label)}</td>'  # noqa: E501
+            f"<td align=\"right\" style=\"padding:11px 0;{border}font-family:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;font-size:14px;font-weight:600;color:{resolved.text};\">{html.escape(value)}</td>"  # noqa: E501
             f"</tr>"
         )
     return (
         f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
-        f'style="margin:0 0 16px 0;background:{_BG};border:1px solid {_BORDER};border-radius:14px;padding:6px 16px;">'  # noqa: E501
+        f'style="margin:0 0 16px 0;background:{resolved.surface_bg};border:1px solid {resolved.border};border-radius:14px;padding:6px 16px;">'  # noqa: E501
         + "".join(cells)
         + "</table>"
     )
 
 
-def _cta_button_html(*, label: str, url: str, accent: str, label_html: str | None = None) -> str:
+def _message_box_html(inner_html: str, *, palette: _EmailPalette) -> str:
+    return (
+        f'<div style="margin:0 0 16px 0;background:{palette.surface_bg};'
+        f"border:1px solid {palette.border};border-radius:14px;padding:14px 16px;"
+        f"font-size:14px;line-height:1.55;color:{palette.text};"
+        f'white-space:pre-wrap;">{inner_html}</div>'
+    )
+
+
+def _cta_button_html(
+    *,
+    label: str,
+    url: str,
+    label_html: str | None = None,
+    palette: _EmailPalette | None = None,
+) -> str:
     safe_label = html.escape(label) if label_html is None else label_html
     safe_url = html.escape(url, quote=True)
-    # Accent green is light, so contrast text is dark; works for the default and similar light accents.  # noqa: E501
+    resolved = palette or _default_dark_palette()
     return (
-        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
-        f'style="width:100%;margin:22px 0 18px 0;">'
-        f'<tr><td align="center" bgcolor="{accent}" style="background:{accent};border-radius:12px;">'  # noqa: E501
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+        'style="width:100%;margin:22px 0 18px 0;">'
+        f'<tr><td align="center" bgcolor="{resolved.accent}" '
+        f'style="background:{resolved.accent};border-radius:12px;">'
         f'<a href="{safe_url}" target="_blank" rel="noopener" '
-        f'style="display:block;width:100%;box-sizing:border-box;padding:15px 22px;'
-        f"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"  # noqa: E501
-        f'font-size:15px;font-weight:700;color:#05070a;text-decoration:none;letter-spacing:0.02em;text-align:center;">{safe_label}</a>'
-        f"</td></tr></table>"
+        'style="display:block;width:100%;box-sizing:border-box;padding:15px 22px;'
+        "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"
+        f"font-size:15px;font-weight:700;color:{resolved.accent_contrast};text-decoration:none;"
+        f'letter-spacing:0.02em;text-align:center;">{safe_label}</a>'
+        "</td></tr></table>"
     )
 
 
@@ -480,16 +494,22 @@ _EMAIL_INLINE_CLOSE = {
     "s": "</s>",
     "code": "</code>",
 }
-_EMAIL_PRE_OPEN = (
-    f'<pre style="margin:12px 0;padding:12px 14px;background:{_BG};'
-    f"border:1px solid {_BORDER};border-radius:10px;overflow:auto;"
-    f"font-family:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;"
-    f'font-size:13px;line-height:1.5;color:{_TEXT};white-space:pre-wrap;">'
-)
-_EMAIL_BLOCKQUOTE_OPEN = (
-    f'<blockquote style="margin:12px 0;padding:6px 14px;'
-    f'border-left:3px solid {_TEXT_DIM};color:{_TEXT_MUTED};">'
-)
+
+
+def _pre_open_html(palette: _EmailPalette, *, bg: str) -> str:
+    return (
+        f'<pre style="margin:12px 0;padding:12px 14px;background:{bg};'
+        f"border:1px solid {palette.border};border-radius:10px;overflow:auto;"
+        "font-family:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace;"
+        f'font-size:13px;line-height:1.5;color:{palette.text};white-space:pre-wrap;">'
+    )
+
+
+def _blockquote_open_html(palette: _EmailPalette) -> str:
+    return (
+        '<blockquote style="margin:12px 0;padding:6px 14px;'
+        f'border-left:3px solid {palette.text_dim};color:{palette.text_muted};">'
+    )
 
 
 class _TelegramEmailHtmlConverter(HTMLParser):
@@ -500,10 +520,12 @@ class _TelegramEmailHtmlConverter(HTMLParser):
     drop the anchor but keep its text. Newlines become ``<br>``.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, palette: _EmailPalette | None = None) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self._anchor_stack: list[bool] = []
+        self._palette = palette
+        self._block_palette = palette or _default_dark_palette()
 
     def handle_data(self, data: str) -> None:
         self.parts.append(html.escape(data).replace("\n", "<br>"))
@@ -516,16 +538,31 @@ class _TelegramEmailHtmlConverter(HTMLParser):
         if tag == "a":
             href = next((value for key, value in attrs if key == "href"), None)
             if href and href.strip().lower().startswith(("http://", "https://")):
-                self.parts.append(f'<a href="{html.escape(href, quote=True)}">')
+                safe_href = html.escape(href, quote=True)
+                if self._palette is not None:
+                    self.parts.append(
+                        f'<a href="{safe_href}" style="color:{self._palette.accent};'
+                        f'text-decoration:underline;">'
+                    )
+                else:
+                    self.parts.append(f'<a href="{safe_href}">')
                 self._anchor_stack.append(True)
             else:
                 self._anchor_stack.append(False)
             return
+        if tag == "code" and self._palette is not None:
+            self.parts.append(
+                "<code style=\"font-family:'JetBrains Mono','SFMono-Regular',Menlo,Consolas,"
+                f"monospace;font-size:13px;background:{self._palette.code_bg};"
+                f'color:{self._palette.text};padding:1px 5px;border-radius:5px;">'
+            )
+            return
         if tag == "pre":
-            self.parts.append(_EMAIL_PRE_OPEN)
+            pre_bg = self._palette.card_bg if self._palette is not None else _BG
+            self.parts.append(_pre_open_html(self._block_palette, bg=pre_bg))
             return
         if tag == "blockquote":
-            self.parts.append(_EMAIL_BLOCKQUOTE_OPEN)
+            self.parts.append(_blockquote_open_html(self._block_palette))
             return
         mapped = _EMAIL_INLINE_OPEN.get(tag)
         if mapped:
@@ -558,11 +595,15 @@ class _TelegramEmailHtmlConverter(HTMLParser):
             self.parts.append(html.escape(f"</{tag}>"))
 
 
-def _telegram_html_to_email_html(value: str) -> str:
+def _telegram_html_to_email_html(
+    value: str,
+    *,
+    palette: _EmailPalette | None = None,
+) -> str:
     """Escape arbitrary text while preserving the Telegram HTML subset we support."""
     if custom_emoji_html_error(value):
         value = custom_emoji_unicode_html(value)
-    converter = _TelegramEmailHtmlConverter()
+    converter = _TelegramEmailHtmlConverter(palette=palette)
     try:
         converter.feed(str(value or ""))
         converter.close()

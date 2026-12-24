@@ -105,12 +105,31 @@ describe("createActivationRuntime", () => {
     expect(state.activationSuccessDialogOpen).toBe(true);
   });
 
+  it.each([true, false])("dismisses without starting setup (guides: %s)", (guides) => {
+    const { deps, runtime } = makeRuntime({
+      state: {
+        activationSuccessDialogOpen: true,
+        activationSuccessUseInstallGuides: guides,
+        useInstallGuides: guides,
+      },
+    });
+    runtime.closeActivationSuccessDialog();
+    runtime.closeActivationSuccessDialog("setup");
+    expect(deps.setActivationSuccessDialogOpen).toHaveBeenCalledWith(false);
+    expect(deps.loadInstallGuides).not.toHaveBeenCalled();
+    expect(deps.openActivationConnectLink).not.toHaveBeenCalled();
+  });
+
   it("navigates install-guide targets without opening connect links", () => {
     const { deps, runtime, state } = makeRuntime({
-      state: { activationSuccessUseInstallGuides: true, useInstallGuides: true },
+      state: {
+        activationSuccessDialogOpen: true,
+        activationSuccessUseInstallGuides: true,
+        useInstallGuides: true,
+      },
     });
 
-    runtime.closeActivationSuccessDialog();
+    runtime.closeActivationSuccessDialog("setup");
 
     expect(deps.setActivationSuccessDialogOpen).toHaveBeenCalledWith(false);
     expect(deps.closePaymentModal).toHaveBeenCalledOnce();
@@ -122,12 +141,12 @@ describe("createActivationRuntime", () => {
     expect(state.activationSuccessUseInstallGuides).toBe(true);
   });
 
-  it("opens the activation connect link when closing a direct-connect dialog", () => {
+  it("opens the activation connect link on explicit setup", () => {
     const { deps, runtime } = makeRuntime({
-      state: { activationSuccessUseInstallGuides: false },
+      state: { activationSuccessDialogOpen: true, activationSuccessUseInstallGuides: false },
     });
 
-    runtime.closeActivationSuccessDialog();
+    runtime.closeActivationSuccessDialog("setup");
 
     expect(deps.setActivationSuccessDialogOpen).toHaveBeenCalledWith(false);
     expect(deps.openActivationConnectLink).toHaveBeenCalledOnce();

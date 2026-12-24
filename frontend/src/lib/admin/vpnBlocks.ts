@@ -1,5 +1,6 @@
 import type { components } from "../api/openapi.generated";
 
+export type VpnIncident = components["schemas"]["VpnIncidentOut"];
 export type VpnBlockReport = components["schemas"]["VpnBlockReportOut"];
 export type VpnBlockServerSummary = components["schemas"]["VpnBlockServerSummaryOut"];
 export type VpnBlockOperatorSummary = components["schemas"]["VpnBlockOperatorSummaryOut"];
@@ -35,14 +36,10 @@ export function buildVpnBlockListParams(
   return params;
 }
 
-export function buildVpnBlockSummaryParams(
-  hours: VpnBlockWindowHours,
-  limit = 50
-): URLSearchParams {
-  return new URLSearchParams({
-    hours,
-    limit: String(limit),
-  });
+export function buildVpnBlockSummaryParams(filters: VpnBlockFilters, limit = 50): URLSearchParams {
+  const params = buildVpnBlockListParams(filters, 0, limit);
+  params.delete("offset");
+  return params;
 }
 
 export function formatServerEndpoint(address: string, port?: number | null): string {
@@ -64,7 +61,7 @@ export function formatGeoLocation(country: string, region: string, city?: string
 }
 
 export function failureStageBadgeVariant(stage: string): "danger" | "warning" | "muted" {
-  if (stage === "xray_outbound_errors" || stage === "tunnel_start") return "danger";
+  if (stage === "xray_outbound_errors" || stage === "tunnel_start") return "warning";
   if (stage === "post_connect_probe" || stage === "network_change") return "warning";
   return "muted";
 }

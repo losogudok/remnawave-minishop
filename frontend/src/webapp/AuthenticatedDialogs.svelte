@@ -35,7 +35,7 @@
     activationSuccessUseInstallGuides?: boolean;
     backToTariffList: VoidAction;
     billingStore: BillingStore;
-    closeActivationSuccessDialog: VoidAction;
+    closeActivationSuccessDialog: (action?: "setup") => void;
     closeDeviceTopupModal: VoidAction;
     continueWithSelectedTariff: VoidAction;
     devicesStore: DevicesStore;
@@ -308,28 +308,20 @@
 
 <Dialog
   open={activationSuccessDialogOpen}
-  title={t("wa_activation_success_title", {}, "Everything is successfully activated")}
+  title={t("wa_activation_success_title")}
   description={activationSuccessUseInstallGuides
-    ? t(
-        "wa_activation_success_install_hint",
-        {},
-        "Press OK and follow the setup instructions for your device."
-      )
-    : t(
-        "wa_activation_success_connect_hint",
-        {},
-        "Press OK and we will open the Remnawave subscription page for setup."
-      )}
+    ? t("wa_activation_success_install_hint")
+    : t("wa_activation_success_connect_hint")}
   closeLabel={t("wa_close")}
-  onclose={closeActivationSuccessDialog}
+  onclose={() => closeActivationSuccessDialog()}
   class="activation-success-dialog webapp-activation-success-dialog"
 >
   {#snippet titleIcon()}
     <CheckCircle2 size={23} />
   {/snippet}
   <div class="activation-success-dialog-body">
-    <Button class="wide" onclick={closeActivationSuccessDialog}>
-      {t("wa_ok", {}, "OK")}
+    <Button class="wide" onclick={() => closeActivationSuccessDialog("setup")}>
+      {t("wa_activation_setup_vpn")}
     </Button>
   </div>
 </Dialog>

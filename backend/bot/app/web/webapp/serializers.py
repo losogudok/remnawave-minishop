@@ -27,6 +27,7 @@ from bot.infra.promo_policies import (
     resolve_promo_checkout_suggestion,
 )
 from bot.services.device_topup_availability import resolve_device_topup_availability
+from bot.services.giveaway_service import is_giveaway_active
 from bot.services.grant_wallet_renewal import grant_balance_renewal_tariff_key
 from bot.services.partner_program_service import PartnerProgramService
 from bot.services.referral_service import ReferralService
@@ -45,6 +46,7 @@ from bot.utils.locale_defaults import subscription_purchase_description_text
 from bot.utils.traffic_reset import format_traffic_reset_date, parse_panel_datetime
 from config.menu_buttons import public_menu_buttons
 from config.settings import Settings
+from config.settings_android_app import resolve_android_app_download_url
 from config.subscription_guides_config import subscription_guides_available
 from config.tariffs_config import default_currency_key_for_settings, payment_currency_code
 from config.webapp_themes_config import public_themes_catalog_payload
@@ -545,7 +547,8 @@ async def _build_user_payload(request: web.Request, user_id: int) -> dict[str, A
             "user_balance_enabled": bool(settings.balance_settings.enabled),
             "referral_program_enabled": referral_program_enabled,
             "gifts_enabled": bool(settings.GIFTS_ENABLED),
-            "giveaway_enabled": bool(settings.GIVEAWAY_ENABLED),
+            "giveaway_enabled": is_giveaway_active(settings),
+            "android_app_download_url": resolve_android_app_download_url(settings),
             "subscription_reissue_enabled": bool(settings.SUBSCRIPTION_REISSUE_ENABLED),
             "user_hwid_device_limit": (
                 int(settings.USER_HWID_DEVICE_LIMIT)

@@ -7059,6 +7059,8 @@ export interface components {
       eligible_participants: number;
       /** Enabled */
       enabled: boolean;
+      /** Ended */
+      ended: boolean;
       /**
        * Ends At
        * @default null
@@ -10848,6 +10850,13 @@ export interface components {
        */
       user_label: string | null;
     };
+    /** LoginTrialOut */
+    LoginTrialOut: {
+      /** Days */
+      days: number;
+      /** Traffic Gb */
+      traffic_gb: number;
+    };
     /** MenuButtonInfo */
     MenuButtonInfo: {
       /**
@@ -14234,6 +14243,8 @@ export interface components {
       mcc_mnc: string;
       /** Network Transport */
       network_transport: string;
+      /** Node Status */
+      node_status: string;
       /** Operator Name */
       operator_name: string;
       /** Platform */
@@ -14288,6 +14299,10 @@ export interface components {
       server_address: string;
       /** Server Name */
       server_name: string;
+      /** Server Port */
+      server_port: number | null;
+      /** Server Transport */
+      server_transport: string;
       /** Unique Users */
       unique_users: number;
     };
@@ -14304,10 +14319,48 @@ export interface components {
       server_address: string;
       /** Server Name */
       server_name: string;
+      /** Server Port */
+      server_port: number | null;
       /** Server Protocol */
       server_protocol: string;
       /** Server Security */
       server_security: string;
+      /** Server Transport */
+      server_transport: string;
+      /** Unique Users */
+      unique_users: number;
+    };
+    /** VpnIncidentOut */
+    VpnIncidentOut: {
+      /**
+       * Classification
+       * @enum {string}
+       */
+      classification: "unverified" | "node_offline" | "suspected_isp";
+      /**
+       * Last Seen At
+       * Format: date-time
+       */
+      last_seen_at: string;
+      /** Reports */
+      reports: number;
+      /** Server Address */
+      server_address: string;
+      /** Server Port */
+      server_port: number | null;
+      /** Server Protocol */
+      server_protocol: string;
+      /** Server Security */
+      server_security: string;
+      /** Server Transport */
+      server_transport: string;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Suspected Asn */
+      suspected_asn: string;
       /** Unique Users */
       unique_users: number;
     };
@@ -14681,7 +14734,7 @@ export interface components {
        * Return Target
        * @default null
        */
-      return_target: "android_app" | null;
+      return_target: ("android_app" | "android_play_app") | null;
       /**
        * Sale Mode
        * @default null
@@ -14806,7 +14859,7 @@ export interface components {
        * Return Target
        * @default null
        */
-      return_target: "android_app" | null;
+      return_target: ("android_app" | "android_play_app") | null;
       /**
        * Sale Mode
        * @default null
@@ -14942,7 +14995,7 @@ export interface components {
        * Return Target
        * @default null
        */
-      return_target: "android_app" | null;
+      return_target: ("android_app" | "android_play_app") | null;
       /**
        * Sale Mode
        * @default null
@@ -15099,6 +15152,8 @@ export interface components {
       language: string;
       /** Languages */
       languages: components["schemas"]["WebappBootstrapLanguageOut"][];
+      /** @default null */
+      loginTrial: components["schemas"]["LoginTrialOut"] | null;
       /** Logourl */
       logoUrl: string;
       /**
@@ -17279,9 +17334,14 @@ export interface operations {
             by_operator: components["schemas"]["VpnBlockOperatorSummaryOut"][];
             by_server: components["schemas"]["VpnBlockServerSummaryOut"][];
             by_server_operator: components["schemas"]["VpnBlockServerOperatorSummaryOut"][];
+            incidents: components["schemas"]["VpnIncidentOut"][];
             /** @constant */
             ok: true;
+            suspected_incidents: number;
+            total_incidents: number;
             total_reports: number;
+            unique_asns: number;
+            unique_servers: number;
             unique_users: number;
             window_hours: number;
           };
@@ -23770,6 +23830,7 @@ export interface operations {
               welcome_bonus_without_telegram_enabled?: boolean;
             };
             settings: {
+              android_app_download_url?: string | null;
               auth_providers?: string[];
               email_address_change_enabled?: boolean;
               email_auth_enabled?: boolean;

@@ -135,14 +135,15 @@ export function createActivationRuntime({
     await maybeShowActivationSuccessDialog({ ...context, force: true, source: "payment" });
   }
 
-  function closeActivationSuccessDialog() {
-    const shouldOpenConnect = !getActivationSuccessUseInstallGuides();
+  function closeActivationSuccessDialog(action?: "setup") {
+    if (!getActivationSuccessDialogOpen()) return;
     setActivationSuccessDialogOpen(false);
+    if (action !== "setup") return;
     if (getActivationSuccessUseInstallGuides()) {
       navigateToActivationTarget({ replace: true });
       return;
     }
-    if (shouldOpenConnect) openActivationConnectLink();
+    openActivationConnectLink();
   }
 
   return {

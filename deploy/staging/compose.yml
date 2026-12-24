@@ -70,6 +70,8 @@ services:
     volumes:
       - mailpit-data:/data
       - ${STAGING_MAIL_AUTH_FILE:-/opt/remnawave-dev/mailpit.htpasswd}:/run/secrets/mailpit.htpasswd:ro
+    ports:
+      - "127.0.0.1:18025:8025"
     networks: [default, proxy]
 
   stage-migrate:

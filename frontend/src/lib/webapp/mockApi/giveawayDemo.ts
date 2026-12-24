@@ -36,6 +36,7 @@ function buildDemoStatus(joinState: GiveawayStatus["join_state"] = null): Giveaw
 function buildAdminOverview(): AdminGiveawayOverview {
   return {
     enabled: true,
+    ended: false,
     slug: "giveaway-ym",
     channel_required: true,
     channel_url: "https://t.me/example_channel",

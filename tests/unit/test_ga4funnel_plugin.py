@@ -441,6 +441,7 @@ class CaptureTests(DatabaseTestCase):
         trials = await self.events_by_name("trial_started")
         self.assertEqual([row.dedupe_key for row in signups], ["sign_up:user:1"])
         self.assertEqual([row.user_id for row in signups], [1])
+        self.assertEqual(signups[0].params_json, {"method": "telegram"})
         self.assertEqual([row.dedupe_key for row in trials], ["trial_started:user:1"])
         self.assertEqual(trials[0].params_json, {"days": 7, "traffic_gb": 10.5})
         async with self.factory() as session:
@@ -1250,6 +1251,10 @@ class MeasurementProtocolTests(TestCase):
             },
         )
         self.assertEqual(sanitize_event_params("vpn_first_connected", {"email": "x"}), {})
+        self.assertEqual(sanitize_event_params("sign_up", {"method": "user@example.com"}), {})
+        self.assertEqual(
+            sanitize_event_params("sign_up", {"method": "google"}), {"method": "google"}
+        )
 
     def test_timestamp_micros_and_session_id_placement_and_bounds(self) -> None:
         now = datetime(2026, 11, 5, 12, tzinfo=UTC)
@@ -1760,8 +1765,127 @@ class BrowserAdapterTests(TestCase):
         self.assertNotIn("GA1.1", rendered)
         binds = [item for item in outcome["fetches"] if item["url"].endswith("/bind")]
         self.assertEqual(len(binds), 1)
+        self.assertTrue(binds[0]["keepalive"])
         self.assertEqual(binds[0]["body"], {"client_id": "111.222"})
         self.assertEqual(binds[0]["headers"].get("X-CSRF-Token"), "csrf-token")
+
+    def test_trial_and_setup_events_are_scoped_and_sanitized(self) -> None:
+        home = {"screen": "home", "surface": "app"}
+        private = "private@example.com"
+        valid = [
+            ("trial_offer_viewed", "home"),
+            ("trial_clicked", "home"),
+            ("trial_failed", "home"),
+            ("trial_failed", "trial"),
+            ("setup_started", "home"),
+            ("setup_started", "trial"),
+            ("setup_started", "install"),
+        ]
+        invalid = [
+            ("trial_offer_viewed", "install", "app"),
+            ("trial_clicked", "trial", "app"),
+            ("trial_failed", "home", "guest"),
+            ("setup_started", "public_install", "public"),
+            ("setup_started", "login", "app"),
+            ("trial_started", "home", "app"),
+            ("vpn_first_connected", "install", "app"),
+        ]
+        outcome = _run_adapter_scenario(
+            {
+                "config": {"enabled": True, "measurement_id": "G-ABCD1234"},
+                "authenticated": True,
+                "signals": [
+                    {**home, "action": action, "screen": screen, "error": private, "url": private}
+                    for action, screen in valid
+                ]
+                + [
+                    {"action": action, "screen": screen, "surface": surface}
+                    for action, screen, surface in invalid
+                ],
+            }
+        )
+        messages = [item["message"] for item in outcome["frameMessages"]]
+        self.assertNotIn(private, json.dumps(messages))
+        self.assertEqual(
+            [m["name"] for m in messages if m["type"] == "ga4_event"],
+            [action for action, _ in valid],
+        )
+        messages.extend(
+            {
+                "type": "ga4_event",
+                "name": action,
+                "params": {"screen": screen, "surface": surface},
+            }
+            for action, screen, surface in invalid
+        )
+        frame = _run_frame_scenario({"messages": [{"data": m} for m in messages]})
+        events = [call for call in frame["gtagCalls"] if call[0] == "event"]
+        self.assertEqual([(call[1], call[2]["screen"]) for call in events], valid)
+
+    def test_guest_login_funnel_is_explicit_and_sanitized_across_both_frames(self) -> None:
+        guest = {"screen": "login", "surface": "guest"}
+        bad = "private@example.com"
+        outcome = _run_adapter_scenario(
+            {
+                "config": {"enabled": True, "measurement_id": "G-ABCD1234"},
+                "authenticated": False,
+                "signals": [
+                    {**guest, "action": "screen_viewed"},
+                    {**guest, "action": "login_viewed"},
+                    {**guest, "action": "auth_started", "method": "email", "email": bad},
+                    {**guest, "action": "email_code_requested", "method": "email"},
+                    {
+                        **guest,
+                        "action": "auth_failed",
+                        "method": "email",
+                        "failure_stage": "verify",
+                    },
+                    {**guest, "action": "auth_started", "method": bad},
+                    {**guest, "action": "login_viewed", "surface": "app"},
+                    {
+                        "screen": "home",
+                        "surface": "app",
+                        "action": "auth_completed",
+                        "method": "google",
+                    },
+                ],
+            }
+        )
+        messages = [item["message"] for item in outcome["frameMessages"]]
+        self.assertNotIn(bad, json.dumps(messages))
+        messages.extend(
+            [
+                {"type": "ga4_event", "name": "auth_started", "params": {**guest, "method": bad}},
+                {"type": "ga4_event", "name": "page_view", "params": {"screen": "analytics-frame"}},
+                {
+                    "type": "ga4_event",
+                    "name": "login_view",
+                    "params": {"screen": "home", "surface": "app"},
+                },
+                {
+                    "type": "ga4_event",
+                    "name": "auth_failed",
+                    "params": {**guest, "method": "email", "failure_stage": bad},
+                },
+            ]
+        )
+        frame = _run_frame_scenario({"messages": [{"data": m} for m in messages]})
+        events = [call for call in frame["gtagCalls"] if call[0] == "event"]
+        self.assertEqual(
+            [call[1] for call in events],
+            [
+                "page_view",
+                "login_view",
+                "auth_started",
+                "email_code_requested",
+                "auth_failed",
+                "login",
+                "auth_failed",
+            ],
+        )
+        self.assertEqual(events[4][2]["failure_stage"], "verify")
+        self.assertEqual(events[5][2]["method"], "google")
+        self.assertNotIn(bad, json.dumps(events))
 
     def test_never_leaks_document_url_or_referrer_to_frame(self) -> None:
         outcome = _run_adapter_scenario(

@@ -44,7 +44,17 @@ describe("vpnBlocks admin helpers", () => {
       25
     );
     expect(params.toString()).toBe("hours=168&limit=25&offset=0");
-    expect(buildVpnBlockSummaryParams("6").toString()).toBe("hours=6&limit=50");
+    expect(
+      buildVpnBlockSummaryParams({
+        hours: "6",
+        serverAddress: " a.test ",
+        clientAsn: " as1",
+        networkTransport: "wifi",
+        failureStage: "network_change",
+      }).toString()
+    ).toBe(
+      "hours=6&limit=50&server_address=a.test&client_asn=AS1&network_transport=wifi&failure_stage=network_change"
+    );
   });
 
   it("formats server, operator, geo, and badge variants cleanly", () => {
@@ -56,7 +66,7 @@ describe("vpnBlocks admin helpers", () => {
     expect(formatGeoLocation("RU", "Krasnodar Krai", "Krasnodar")).toBe(
       "RU · Krasnodar Krai · Krasnodar"
     );
-    expect(failureStageBadgeVariant("xray_outbound_errors")).toBe("danger");
+    expect(failureStageBadgeVariant("xray_outbound_errors")).toBe("warning");
     expect(failureStageBadgeVariant("post_connect_probe")).toBe("warning");
     expect(failureStageBadgeVariant("manual_report")).toBe("muted");
   });

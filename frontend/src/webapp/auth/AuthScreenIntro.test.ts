@@ -1,11 +1,12 @@
 import { render } from "svelte/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createI18n } from "$lib/webapp/i18n";
 import en from "../../../../locales/en.json";
 import ru from "../../../../locales/ru.json";
 import AuthScreen from "./AuthScreenTestHarness.svelte";
 
-const INTRO_FALLBACK = "Sign in to manage your subscription, payments, and devices.";
+const INTRO_FALLBACK = "Choose how to sign in or create an account.";
 const action = () => {};
 
 function installBrowser() {
@@ -16,11 +17,15 @@ function installBrowser() {
 }
 
 function renderGuest(
-  t: (key: string, params?: Record<string, unknown>, fallback?: string) => string
+  t: (key: string, params?: Record<string, unknown>, fallback?: string) => string,
+  loginTrial: { days: number; traffic_gb: number } | null = null,
+  currentLang = "ru"
 ) {
   return render(AuthScreen, {
     props: {
+      currentLang,
       CFG: {
+        loginTrial,
         authProviders: ["telegram", "google", "email"],
         emailAuthEnabled: true,
       },
@@ -46,15 +51,16 @@ describe("login introduction", () => {
     for (const locale of [ru, en] as Record<string, string>[]) {
       expect(locale.wa_login_intro?.trim()).toBeTruthy();
     }
-    expect((en as Record<string, string>).wa_login_intro).toBe(INTRO_FALLBACK);
+    expect((en as Record<string, string>).wa_login_intro).toBe(`{trial} ${INTRO_FALLBACK}`);
   });
 
   it("shows the intro as a guest without breaking login methods", () => {
     for (const locale of [ru, en] as Record<string, string>[]) {
       installBrowser();
-      const t = (key: string) => locale[key] || key;
+      const { t } = createI18n({ messages: { ru: locale } });
       const html = renderGuest(t);
-      expect(html).toContain(locale.wa_login_intro);
+      expect(html).toContain(locale.wa_login_intro.replace("{trial} ", ""));
+      expect(html).not.toContain("{trial}");
       expect(html).toContain("auth-intro");
       // The intro stays inside the branding block above the auth card, so it
       // follows the shared .login-brand p styling in every login mode.
@@ -72,6 +78,24 @@ describe("login introduction", () => {
       expect(html).toContain(locale.wa_send_code_email);
       vi.unstubAllGlobals();
     }
+  });
+
+  it("uses configured trial terms, localized units and day forms", () => {
+    installBrowser();
+    for (const [lang, expected] of [
+      ["ru", "3 дня — 50 ГБ"],
+      ["en", "3 days with 50 GB"],
+    ]) {
+      const { t } = createI18n({ messages: { ru, en }, defaultLang: lang });
+      expect(renderGuest(t, { days: 3, traffic_gb: 50 }, lang)).toContain(expected);
+    }
+    const { t } = createI18n({ messages: { ru } });
+    expect(renderGuest(t, { days: 1, traffic_gb: 0 })).toContain("на 1 день.");
+    expect(renderGuest(t, { days: 7, traffic_gb: 1.5 })).toContain("7 дней — 1,5 ГБ");
+    const custom = createI18n({ messages: { ru: { ...ru, wa_login_intro: "Custom intro" } } });
+    const body = renderGuest(custom.t, { days: 3, traffic_gb: 50 });
+    expect(body).toContain("Custom intro");
+    expect(body).not.toContain("50 ГБ");
   });
 
   it("keeps the email provider button usable in compact login mode", () => {

@@ -47,6 +47,11 @@ class WebappPluginLoginProviderOut(HttpResponseModel):
     start_path: str = Field(alias="startPath")
 
 
+class LoginTrialOut(HttpResponseModel):
+    days: int
+    traffic_gb: float
+
+
 class WebappBootstrapConfigOut(HttpResponseModel):
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
@@ -93,6 +98,7 @@ class WebappBootstrapConfigOut(HttpResponseModel):
     recommended_auth_providers: list[str] = Field(alias="recommendedAuthProviders")
     wide_auth_providers: list[str] = Field(alias="wideAuthProviders")
     registration_invite_only_enabled: bool = Field(alias="registrationInviteOnlyEnabled")
+    login_trial: LoginTrialOut | None = Field(default=None, alias="loginTrial")
     invite_link_prefix: str = Field(default="discount", alias="inviteLinkPrefix")
     checkout_plans: list[dict[str, Any]] = Field(default_factory=list, alias="checkoutPlans")
     app_version: str = Field(alias="appVersion")
@@ -801,6 +807,7 @@ WEBAPP_SETTINGS_SCHEMA: dict[str, Any] = {
         "referral_program_enabled": BOOLEAN_SCHEMA,
         "gifts_enabled": BOOLEAN_SCHEMA,
         "giveaway_enabled": BOOLEAN_SCHEMA,
+        "android_app_download_url": NULLABLE_STRING_SCHEMA,
         "subscription_reissue_enabled": BOOLEAN_SCHEMA,
         "user_hwid_device_limit": NULLABLE_INTEGER_SCHEMA,
         "trial_enabled": BOOLEAN_SCHEMA,

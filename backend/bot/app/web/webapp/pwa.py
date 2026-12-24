@@ -28,13 +28,14 @@ from .asset_paths import PWA_RETIREMENT_WORKER_SOURCE_PATH, PWA_SERVICE_WORKER_S
 from .assets_static import _read_template_text_cached
 from .common import _normalize_language
 from .constants import WEBAPP_PWA_HEAD_PLACEHOLDER, WEBAPP_PWA_SCRIPT_PLACEHOLDER
+from .pwa_icons import PWA_DEFAULT_BACKGROUND_COLOR, pwa_background_color
 
 PWA_MANIFEST_CACHE_CONTROL = "no-cache"
 PWA_SERVICE_WORKER_CACHE_CONTROL = "no-store"
 PWA_SERVICE_WORKER_SCOPE = "/"
 PWA_START_URL = "/"
 PWA_DISPLAY = "standalone"
-PWA_BACKGROUND_COLOR = "#03070b"
+PWA_BACKGROUND_COLOR = PWA_DEFAULT_BACKGROUND_COLOR
 PWA_FALLBACK_NAME = "Subscription"
 PWA_FALLBACK_PRIMARY_COLOR = "#00fe7a"
 PWA_SHORT_NAME_MAX_LENGTH = 12
@@ -84,18 +85,32 @@ def build_pwa_manifest(settings: Settings) -> dict[str, Any]:
         "scope": PWA_SERVICE_WORKER_SCOPE,
         "display": PWA_DISPLAY,
         "lang": _normalize_language(settings.DEFAULT_LANGUAGE),
-        "background_color": PWA_BACKGROUND_COLOR,
+        "background_color": pwa_background_color(settings),
         "theme_color": theme_color,
         "icons": [
             {
                 "src": "/icon-192.png",
                 "sizes": "192x192",
                 "type": "image/png",
+                "purpose": "any",
             },
             {
                 "src": "/icon-512.png",
                 "sizes": "512x512",
                 "type": "image/png",
+                "purpose": "any",
+            },
+            {
+                "src": "/icon-maskable-192.png",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "maskable",
+            },
+            {
+                "src": "/icon-maskable-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "maskable",
             },
             {
                 "src": "/apple-touch-icon.png",

@@ -736,3 +736,185 @@ def test_worker_runtime_settings_refresh_includes_giveaway_keys() -> None:
         assert refresh.await_args.kwargs["keys"] >= GIVEAWAY_SETTING_KEYS
 
     asyncio.run(run())
+
+
+def test_giveaway_closes_automatically_after_ends_at_across_menu_bot_and_service() -> None:
+    i18n = JsonI18n(str(Path("locales")), default="ru")
+    past_end = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+    future_end = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+
+    ended_settings = _settings(GIVEAWAY_ENABLED=True, GIVEAWAY_ENDS_AT=past_end)
+    active_settings = _settings(GIVEAWAY_ENABLED=True, GIVEAWAY_ENDS_AT=future_end)
+
+    ended_markup = get_main_menu_inline_keyboard("ru", i18n, ended_settings)
+    ended_callbacks = [
+        btn.callback_data
+        for row in ended_markup.inline_keyboard
+        for btn in row
+        if btn.callback_data
+    ]
+    assert "giveaway:join" not in ended_callbacks
+
+    active_markup = get_main_menu_inline_keyboard("ru", i18n, active_settings)
+    active_callbacks = [
+        btn.callback_data
+        for row in active_markup.inline_keyboard
+        for btn in row
+        if btn.callback_data
+    ]
+    assert "giveaway:join" in active_callbacks
+
+    async def run() -> None:
+        callback = _make_callback()
+        sub_service = cast(
+            SubscriptionService,
+            SimpleNamespace(has_active_subscription=AsyncMock(return_value=True)),
+        )
+
+        async with _sqlite_session() as session:
+            user = User(user_id=501, telegram_id=5001, username="alice")
+            session.add(user)
+            await session.flush()
+            session.add(
+                Subscription(
+                    user_id=501,
+                    panel_user_uuid="p-501",
+                    start_date=datetime(2026, 5, 1, tzinfo=UTC),
+                    end_date=datetime(2026, 6, 1, tzinfo=UTC),
+                    is_active=True,
+                    provider="yookassa",
+                    tariff_key="standard",
+                )
+            )
+            await session.commit()
+
+            await giveaway_join_callback(
+                cast(types.CallbackQuery, callback),
+                ended_settings,
+                {"current_language": "ru", "i18n_instance": i18n},
+                sub_service,
+                session,
+            )
+
+            logs = (await session.execute(select(MessageLog))).scalars().all()
+            assert logs == []
+            callback.answer.assert_awaited_once_with(
+                i18n.gettext("ru", "giveaway_ended"),
+                show_alert=True,
+            )
+
+            cfg = _settings(
+                GIVEAWAY_ENABLED=True,
+                GIVEAWAY_SLUG="giveaway-ym",
+                GIVEAWAY_STARTS_AT="2026-05-01T00:00:00Z",
+                GIVEAWAY_ENDS_AT="2026-05-15T23:59:59Z",
+            )
+            late_user = User(user_id=502, telegram_id=5002, username="late_bob")
+            session.add(late_user)
+            await session.flush()
+            session.add(
+                Subscription(
+                    user_id=502,
+                    panel_user_uuid="p-502",
+                    start_date=datetime(2026, 5, 1, tzinfo=UTC),
+                    end_date=datetime(2026, 6, 1, tzinfo=UTC),
+                    is_active=True,
+                    provider="yookassa",
+                    tariff_key="standard",
+                )
+            )
+            await session.commit()
+
+            await record_giveaway_join(
+                session, user, slug="giveaway-ym", channel_verified="not_configured"
+            )
+            await record_giveaway_join(
+                session, late_user, slug="giveaway-ym", channel_verified="not_configured"
+            )
+            saved_logs = list(
+                (await session.execute(select(MessageLog).order_by(MessageLog.log_id.asc())))
+                .scalars()
+                .all()
+            )
+            saved_logs[0].timestamp = datetime(2026, 5, 10, 12, 0, tzinfo=UTC)
+            saved_logs[1].timestamp = datetime(2026, 5, 16, 0, 1, tzinfo=UTC)
+            await session.commit()
+
+            after_end = datetime(2026, 5, 16, 10, 0, tzinfo=UTC)
+            before_end = datetime(2026, 5, 15, 23, 59, 59, tzinfo=UTC)
+
+            status_before = await get_user_giveaway_status(session, cfg, user, now=before_end)
+            assert status_before.enabled is True
+            assert status_before.eligible is True
+
+            status_after = await get_user_giveaway_status(session, cfg, user, now=after_end)
+            assert status_after.enabled is False
+            assert status_after.eligible is True
+
+            late_status = await get_user_giveaway_status(session, cfg, late_user, now=after_end)
+            assert late_status.enabled is False
+            assert late_status.eligible is False
+            assert late_status.total_tickets == 0
+
+            overview_before = await get_admin_giveaway_overview(session, cfg, now=before_end)
+            assert overview_before.ended is False
+
+            overview_after = await get_admin_giveaway_overview(session, cfg, now=after_end)
+            assert overview_after.enabled is True
+            assert overview_after.ended is True
+            by_uid = {item.user_id: item for item in overview_after.participants}
+            assert by_uid[501].eligible is True
+            assert by_uid[501].total_tickets == 1
+            assert by_uid[502].eligible is False
+            assert by_uid[502].disqualification_reason == "joined_after_end"
+            assert by_uid[502].total_tickets == 0
+
+    asyncio.run(run())
+
+
+def test_giveaway_webapp_join_route_rejects_after_ends_at() -> None:
+    import json
+
+    from bot.app.web.webapp.giveaway import giveaway_join_route, giveaway_status_route
+    from bot.app.web.webapp_auth import create_webapp_session_token
+
+    past_end = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+    cfg = _settings(GIVEAWAY_ENABLED=True, GIVEAWAY_ENDS_AT=past_end, REDIS_URL=None)
+    token = create_webapp_session_token(cfg, 601)
+
+    async def run() -> None:
+        async with _sqlite_session() as session:
+            session.add(User(user_id=601, telegram_id=6001, username="web_user"))
+            await session.commit()
+
+            @asynccontextmanager
+            async def _factory() -> AsyncIterator[AsyncSession]:
+                yield session
+
+            request = SimpleNamespace(
+                app={
+                    "settings": cfg,
+                    "async_session_factory": _factory,
+                    "bot": None,
+                    "webapp_rate_limit_buckets": {},
+                    "webapp_rate_limit_lock": asyncio.Lock(),
+                },
+                headers={"Authorization": f"Bearer {token}"},
+                cookies={},
+                remote="127.0.0.1",
+            )
+            status_resp = await giveaway_status_route(cast(Any, request))
+            assert status_resp.status == 200
+            status_body = json.loads(status_resp.text or "{}")
+            assert status_body["ok"] is True
+            assert status_body["giveaway"]["enabled"] is False
+
+            response = await giveaway_join_route(cast(Any, request))
+            assert response.status == 403
+            body = json.loads(response.text or "{}")
+            assert body["ok"] is False
+            assert body["error"] == "giveaway_ended"
+            logs = (await session.execute(select(MessageLog))).scalars().all()
+            assert logs == []
+
+    asyncio.run(run())

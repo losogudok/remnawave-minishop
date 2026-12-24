@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { reportOnboardingAction } from "../onboardingSignals";
 import { createActionsStore } from "./actionsStore.js";
+vi.mock("../onboardingSignals", () => ({ reportOnboardingAction: vi.fn() }));
+
 type TestOverrides = Record<string, unknown>;
 
 function makeActionsStore(overrides: TestOverrides = {}) {
@@ -22,6 +25,23 @@ function makeActionsStore(overrides: TestOverrides = {}) {
 }
 
 describe("actionsStore", () => {
+  it("only reports failed activation requests, excluding cancellation and refresh errors", async () => {
+    vi.mocked(reportOnboardingAction).mockClear();
+    const { deps, store } = makeActionsStore({ getScreen: () => "trial" });
+    vi.spyOn(store.trialCaptcha, "ensure").mockResolvedValueOnce(false).mockResolvedValue(true);
+    await store.activateTrial();
+    expect(deps.api).not.toHaveBeenCalled();
+    deps.api.mockResolvedValueOnce({ ok: true, activated: true });
+    deps.loadData.mockRejectedValueOnce(new Error("refresh failed"));
+    await store.activateTrial();
+    expect(reportOnboardingAction).not.toHaveBeenCalled();
+    deps.api.mockRejectedValueOnce(new Error("private activation details"));
+    await store.activateTrial();
+    expect(vi.mocked(reportOnboardingAction).mock.calls).toEqual([
+      ["trial_failed", "trial", "app"],
+    ]);
+  });
+
   it("opens checkout for checkout-only promo codes", async () => {
     const { deps, store } = makeActionsStore({
       api: vi.fn().mockResolvedValue({

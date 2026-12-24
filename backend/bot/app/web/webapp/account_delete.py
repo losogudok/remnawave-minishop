@@ -20,7 +20,7 @@ from bot.services.account_roles import is_admin
 from config.settings import Settings
 from db.dal import message_log_dal, user_dal
 
-from .assets import _enforce_webapp_rate_limit
+from .assets import _enforce_webapp_rate_limit, _webapp_page_title
 from .auth_common import _clear_webapp_auth_cookies
 from .common import _invalidate_webapp_user_caches, _json_error, _require_user_id
 from .constants import WEBAPP_CSRF_COOKIE_NAME, WEBAPP_CSRF_HEADER_NAME
@@ -70,11 +70,13 @@ _DELETE_PAGE_I18N_FALLBACKS: dict[str, str] = {
         "active sessions, push notification tokens, VPN subscriptions, panel keys, and "
         "registered devices are permanently removed."
     ),
-    "wa_account_delete_page_retained_title": "Legally retained records",
+    "wa_account_delete_page_retained_title": "Records that may remain",
     "wa_account_delete_page_retained_body": (
-        "Anonymized payment and fiscal accounting records (amount, currency, date, payment "
-        "reference without personal identifiers) are retained for up to 5 years solely to "
-        "comply with Russian Federal Law No. 54-FZ and tax accounting obligations."
+        "Payment, accounting, partner and audit records may remain with account links removed "
+        "for accounting, security and dispute handling. Transaction references may still be "
+        "matched by payment providers; these records are not guaranteed to be anonymous. "
+        "Deleting the account does not immediately erase existing backups or records held by "
+        "external providers. Contact support for retention periods and deletion requests."
     ),
     "wa_account_delete_page_signin_hint": (
         "Sign in to your account to trigger immediate permanent deletion from this page."
@@ -88,7 +90,8 @@ _DELETE_PAGE_I18N_FALLBACKS: dict[str, str] = {
     "wa_account_delete_page_deleting": "Deleting account...",
     "wa_account_delete_page_success_title": "Account deleted",
     "wa_account_delete_page_success_body": (
-        "Your account, VPN access, push tokens, and personal data have been permanently deleted."
+        "Your active account and VPN access have been deleted. The retention rules above "
+        "still apply."
     ),
     "wa_account_delete_page_error_generic": (
         "Could not delete the account right now. Please try again or contact support."
@@ -265,6 +268,7 @@ async def account_delete_page_route(request: web.Request) -> web.Response:
     nonce = html.escape(str(request.get("csp_nonce", "")), quote=True)
     lang = _request_language(request, settings)
     messages = _delete_page_i18n_payload(request, lang)
+    page_title = _webapp_page_title(settings, messages["title"])
     support_link = str(getattr(settings.support_settings, "link", "") or "").strip()
     support_href = (
         support_link if support_link.startswith(("https://", "http://", "mailto:")) else ""
@@ -304,7 +308,7 @@ async def account_delete_page_route(request: web.Request) -> web.Response:
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="no-referrer">
     <link rel="icon" href="data:," sizes="any">
-    <title>{esc(messages["title"])}</title>
+    <title>{esc(page_title)}</title>
     <style nonce="{nonce}">
       :root {{
         color-scheme: dark;
@@ -428,7 +432,7 @@ async def account_delete_page_route(request: web.Request) -> web.Response:
   <body>
     <main>
       <header>
-        <h1>{esc(messages["title"])}</h1>
+        <h1>{esc(page_title)}</h1>
         <p style="margin-top:8px">{esc(messages["subtitle"])}</p>
       </header>
       <section>

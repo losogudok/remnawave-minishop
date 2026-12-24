@@ -2,10 +2,12 @@ from aiogram.types import InlineKeyboardMarkup, WebAppInfo
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from bot.middlewares.i18n import JsonI18n, locale_language_options
+from bot.services.giveaway_service import is_giveaway_active
 from bot.services.legal_document_links import legal_document_links
 from bot.utils.mini_app_url import subscription_mini_app_path_url, subscription_mini_app_trial_url
 from config.menu_buttons import configured_menu_buttons, telegram_menu_button_text
 from config.settings import Settings
+from config.settings_android_app import resolve_android_app_download_url
 from config.support_links import normalize_support_link
 
 from .menu_appearance import MenuButton, MenuKeyboardBuilder, menu_button
@@ -85,7 +87,7 @@ def get_main_menu_inline_keyboard(
     if show_trial_button and settings.TRIAL_ENABLED:
         builder.row(_trial_activation_button(lang, i18n_instance, settings))
 
-    if settings.GIVEAWAY_ENABLED:
+    if is_giveaway_active(settings):
         builder.row(
             menu_button(
                 "giveaway_join",
@@ -108,6 +110,16 @@ def get_main_menu_inline_keyboard(
                 "personal_account",
                 text=_(key="menu_my_subscription_inline"),
                 callback_data="main_action:my_subscription",
+            )
+        )
+
+    android_download_url = resolve_android_app_download_url(settings)
+    if android_download_url:
+        builder.row(
+            menu_button(
+                "android_app_download",
+                text=_(key="menu_android_app_download_button"),
+                url=android_download_url,
             )
         )
 

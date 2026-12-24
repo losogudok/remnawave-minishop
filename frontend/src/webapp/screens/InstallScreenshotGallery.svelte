@@ -162,6 +162,7 @@
     --slide-width: min(70%, 320px);
     container: install-gallery / inline-size;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     width: 100%;
     min-width: 0;
@@ -251,6 +252,7 @@
   .install-gallery-item {
     flex: 0 0 100%;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     min-width: 0;
     aspect-ratio: 8 / 13;
@@ -294,6 +296,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
+    min-width: 0;
     padding: 11px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--panel-3);
@@ -319,6 +322,7 @@
 
   .slide-label,
   .step-label {
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -328,11 +332,13 @@
     display: block;
     width: 100%;
     height: 100%;
+    min-width: 0;
     min-height: 0;
     object-fit: contain;
   }
 
   .slide-footer {
+    min-width: 0;
     margin: 0 14px;
     padding: 9px 0 14px;
     border-top: 1px solid var(--border);

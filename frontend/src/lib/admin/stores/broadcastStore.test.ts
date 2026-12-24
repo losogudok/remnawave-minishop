@@ -176,6 +176,32 @@ describe("broadcastStore", () => {
         { fields: [{ key: "GIVEAWAY_ENABLED", value: "true" }] },
       ])
     ).toBe(true);
+    expect(
+      giveawayEnabledFromSettingsSections(
+        [
+          {
+            fields: [
+              { key: "GIVEAWAY_ENABLED", value: true },
+              { key: "GIVEAWAY_ENDS_AT", value: "2026-05-15T23:59:59+03:00" },
+            ],
+          },
+        ],
+        new Date("2026-05-16T00:00:00+03:00")
+      )
+    ).toBe(false);
+    expect(
+      giveawayEnabledFromSettingsSections(
+        [
+          {
+            fields: [
+              { key: "GIVEAWAY_ENABLED", value: true },
+              { key: "GIVEAWAY_ENDS_AT", value: "2026-05-15T23:59:59+03:00" },
+            ],
+          },
+        ],
+        new Date("2026-05-15T23:00:00+03:00")
+      )
+    ).toBe(true);
   });
 
   it("preserves exact history icon IDs for replay and never converts numeric IDs", () => {

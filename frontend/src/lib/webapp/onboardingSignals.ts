@@ -12,16 +12,8 @@
  *
  * - `screen_viewed` with `screen: "install" | "public_install"` means the
  *   instructions were viewed.
- * - `external_opened` / `app_opened` on install screens approximate client
- *   download clicks; `connect_opened` / `text_copied` on install screens
- *   approximate subscription import / copy clicks.
- * - `auth_completed` marks a guest-to-auth transition. Authoritative
- *   registration is the backend `user.registered` event, never this signal.
- * - `trial_activated` is reported only from a confirmed API result.
- *   Confirmed business outcomes (payment fulfillment, first VPN connection)
- *   must use backend domain events (`payment.succeeded`,
- *   `panel.webhook_received` with `user.first_connected`); applying an
- *   activation code or opening checkout is not fulfillment.
+ * - Authentication is diagnostic. Registration and fulfillment are server events.
+ * - Screen views, including the visible login form, deduplicate per page load.
  *
  * Guarantees: no visitor consent prompt (collection starts when the
  * administrator enabled the integration); disabled integrations cause zero
@@ -30,39 +22,18 @@
  * fetch/history interception — everything flows through explicit calls.
  */
 
+import {
+  ACTIONS,
+  SCREENS,
+  authMethod,
+  type AuthMethod,
+  type AuthFailureStage,
+  type OnboardingSignalScreen,
+  type OnboardingSignalAction,
+} from "./onboardingSignalTypes";
+export type { OnboardingSignalScreen, OnboardingSignalAction } from "./onboardingSignalTypes";
+
 export type OnboardingSignalSurface = "guest" | "public" | "app";
-
-export type OnboardingSignalScreen =
-  | "login"
-  | "public_install"
-  | "home"
-  | "install"
-  | "trial"
-  | "invite"
-  | "partner"
-  | "devices"
-  | "support"
-  | "settings"
-  | "notifications"
-  | "payment_history"
-  | "security"
-  | "status"
-  | "extensions";
-
-export type OnboardingSignalAction =
-  | "screen_viewed"
-  | "connect_opened"
-  | "app_opened"
-  | "external_opened"
-  | "text_copied"
-  | "share_opened"
-  | "trial_activated"
-  | "auth_completed"
-  | "pwa_install_clicked"
-  | "pwa_install_prompt_accepted"
-  | "pwa_install_prompt_dismissed"
-  | "pwa_app_installed"
-  | "pwa_install_unconfirmed";
 
 export type OnboardingSignalDescriptor = {
   owner: string;
@@ -80,6 +51,8 @@ export type OnboardingAttribution = {
 
 export type OnboardingSignal = {
   event: string;
+  method?: AuthMethod;
+  failure_stage?: AuthFailureStage;
   action: OnboardingSignalAction;
   screen: OnboardingSignalScreen;
   surface: OnboardingSignalSurface;
@@ -114,8 +87,7 @@ type HostState = {
   descriptors: OnboardingSignalDescriptor[];
   attribution: OnboardingAttribution;
   reportedViews: Set<string>;
-  authReported: boolean;
-  trialReported: boolean;
+  authMethod?: AuthMethod;
   authenticated: boolean;
   adapters: OnboardingSignalAdapter[];
   listeners: Set<SignalListener>;
@@ -140,40 +112,6 @@ const URL_REMNANT_PATTERN = /https?|www\.|\.com|\.net|\.ru|\.io|\.org/i;
 const OPAQUE_ALNUM_TOKEN_PATTERN = /^[A-Za-z0-9]+$/;
 const SCRIPT_ATTRIBUTE = "data-onboarding-signal";
 
-const SCREENS: ReadonlySet<string> = new Set([
-  "login",
-  "public_install",
-  "home",
-  "install",
-  "trial",
-  "invite",
-  "partner",
-  "devices",
-  "support",
-  "settings",
-  "notifications",
-  "payment_history",
-  "security",
-  "status",
-  "extensions",
-]);
-
-const ACTIONS: ReadonlySet<string> = new Set([
-  "screen_viewed",
-  "connect_opened",
-  "app_opened",
-  "external_opened",
-  "text_copied",
-  "share_opened",
-  "trial_activated",
-  "auth_completed",
-  "pwa_install_clicked",
-  "pwa_install_prompt_accepted",
-  "pwa_install_prompt_dismissed",
-  "pwa_app_installed",
-  "pwa_install_unconfirmed",
-]);
-
 function emptyAttribution(): OnboardingAttribution {
   return { code: "", utm: {} };
 }
@@ -184,8 +122,6 @@ function createState(): HostState {
     descriptors: [],
     attribution: emptyAttribution(),
     reportedViews: new Set(),
-    authReported: false,
-    trialReported: false,
     authenticated: false,
     adapters: [],
     listeners: new Set(),
@@ -470,8 +406,6 @@ function replayHistoryFor(
 }
 
 function emit(signal: OnboardingSignal): void {
-  const key = `${signal.action}:${signal.screen}:${signal.surface}:${signal.event}`;
-  void key;
   state.signalHistory.push({ ...signal });
   if (state.signalHistory.length > MAX_SIGNAL_HISTORY) {
     state.signalHistory.splice(0, state.signalHistory.length - MAX_SIGNAL_HISTORY);
@@ -631,6 +565,34 @@ export function reportOnboardingScreen(
   emit(buildSignal("screen_viewed", screen, surface));
 }
 
+/** Only fixed method names and failure categories cross the integration boundary. */
+export function reportAuthStep(
+  action: "auth_started" | "email_code_requested" | "auth_failed" | "auth_completed",
+  provider: string,
+  stage?: AuthFailureStage
+): void {
+  if (!state.initialized || state.descriptors.length === 0) return;
+  const method = authMethod(provider);
+  if (action === "auth_started" || action === "auth_completed") state.authMethod = method;
+  if (action === "auth_completed") {
+    setOnboardingAuthenticated();
+    reportOnboardingAction(action, "home", "app");
+    return;
+  }
+  emit({
+    ...buildSignal(action, "login", "guest"),
+    method,
+    ...(action === "auth_failed" && stage ? { failure_stage: stage } : {}),
+  });
+}
+
+const accountMilestones = new Set<OnboardingSignalAction>([
+  "auth_completed",
+  "trial_offer_viewed",
+  "trial_activated",
+  "setup_started",
+]);
+
 /** Report a user action; milestones deduplicate, click actions pass through. */
 export function reportOnboardingAction(
   action: Exclude<OnboardingSignalAction, "screen_viewed">,
@@ -638,15 +600,13 @@ export function reportOnboardingAction(
   surface: OnboardingSignalSurface
 ): void {
   if (!state.initialized || state.descriptors.length === 0) return;
-  if (action === "trial_activated") {
-    if (state.trialReported) return;
-    state.trialReported = true;
+  if (action === "login_viewed" || accountMilestones.has(action)) {
+    if (state.reportedViews.has(action)) return;
+    state.reportedViews.add(action);
   }
-  if (action === "auth_completed") {
-    if (state.authReported) return;
-    state.authReported = true;
-  }
-  emit(buildSignal(action, screen, surface));
+  const signal = buildSignal(action, screen, surface);
+  if (action === "auth_completed" && state.authMethod) signal.method = state.authMethod;
+  emit(signal);
 }
 
 /**
@@ -667,10 +627,14 @@ export function setOnboardingAuthenticated(): void {
  */
 export function resetOnboardingAuth(): void {
   state.authenticated = false;
-  state.authReported = false;
-  state.trialReported = false;
+  state.authMethod = undefined;
+  for (const action of accountMilestones) state.reportedViews.delete(action);
   state.signalHistory = state.signalHistory.filter(
-    (signal) => signal.action !== "auth_completed" && signal.action !== "trial_activated"
+    (signal) =>
+      !signal.method &&
+      !accountMilestones.has(signal.action) &&
+      signal.action !== "trial_clicked" &&
+      signal.action !== "trial_failed"
   );
 }
 
