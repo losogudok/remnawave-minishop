@@ -1,3 +1,4 @@
+import { reportOnboardingAction } from "../onboardingSignals";
 import type { LoadDataOptions } from "../dataClient";
 import type { ApiClient, PostPayload, TrialActivateResponse } from "../publicApi";
 import {
@@ -40,6 +41,7 @@ type ActionsStoreDeps = {
   loadData: (options?: LoadDataOptions & Record<string, unknown>) => Promise<unknown>;
   maybeShowActivationSuccessDialog: (context?: Record<string, unknown>) => Promise<boolean>;
   termUnitLabel: TermUnitLabel;
+  getScreen?: () => string;
   startCheckoutPromo?: (code: string) => void;
   prefillCheckoutPromo?: (code: string) => void;
 };
@@ -70,6 +72,7 @@ export function createActionsStore({
   loadData,
   maybeShowActivationSuccessDialog,
   termUnitLabel,
+  getScreen = () => "home",
   startCheckoutPromo = () => {},
   prefillCheckoutPromo = () => {},
 }: ActionsStoreDeps) {
@@ -336,6 +339,7 @@ export function createActionsStore({
 
   async function activateTrial() {
     if (state.trialBusy) return;
+    const screen = getScreen() === "trial" ? "trial" : "home";
     state.trialBusy = true;
     state.trialActivationResult = null;
     state.trialActivationError = "";
@@ -351,6 +355,8 @@ export function createActionsStore({
       await loadData({ fresh: true });
       await maybeShowActivationSuccessDialog({ source: "trial", force: true });
     } catch (error: unknown) {
+      // A refresh or dialog failure after successful activation is not a failed trial.
+      if (!state.trialActivationResult) reportOnboardingAction("trial_failed", screen, "app");
       const message = trialActivationFailureMessage(error);
       state.trialActivationError = message;
       showToast(message);

@@ -229,6 +229,13 @@ function mapSignal(signal, attribution) {
     return { name: "page_view", params: pageViewParams(signal, attribution) };
   }
   if (action === "trial_activated") return null;
+  if (surface === "app" && (
+    (screen === "home" && ["trial_offer_viewed", "trial_clicked"].includes(action)) ||
+    (action === "trial_failed" && ["home", "trial"].includes(screen)) ||
+    (action === "setup_started" && ["home", "trial", "install"].includes(screen))
+  )) {
+    return { name: action, params: baseParams(signal) };
+  }
   if (action === "external_opened" && INSTALL_SCREENS.has(screen)) {
     return { name: "app_download_click", params: baseParams(signal) };
   }

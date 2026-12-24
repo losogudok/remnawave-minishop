@@ -443,6 +443,7 @@ export function createAppFactories({
     sectionContext;
   installGuidesStore = sectionContext.installGuidesStore;
   actionsStore = createActionsStore({
+    getScreen,
     api,
     t,
     showToast,

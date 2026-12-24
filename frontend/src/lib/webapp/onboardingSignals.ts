@@ -87,9 +87,7 @@ type HostState = {
   descriptors: OnboardingSignalDescriptor[];
   attribution: OnboardingAttribution;
   reportedViews: Set<string>;
-  authReported: boolean;
   authMethod?: AuthMethod;
-  trialReported: boolean;
   authenticated: boolean;
   adapters: OnboardingSignalAdapter[];
   listeners: Set<SignalListener>;
@@ -124,8 +122,6 @@ function createState(): HostState {
     descriptors: [],
     attribution: emptyAttribution(),
     reportedViews: new Set(),
-    authReported: false,
-    trialReported: false,
     authenticated: false,
     adapters: [],
     listeners: new Set(),
@@ -590,6 +586,13 @@ export function reportAuthStep(
   });
 }
 
+const accountMilestones = new Set<OnboardingSignalAction>([
+  "auth_completed",
+  "trial_offer_viewed",
+  "trial_activated",
+  "setup_started",
+]);
+
 /** Report a user action; milestones deduplicate, click actions pass through. */
 export function reportOnboardingAction(
   action: Exclude<OnboardingSignalAction, "screen_viewed">,
@@ -597,17 +600,9 @@ export function reportOnboardingAction(
   surface: OnboardingSignalSurface
 ): void {
   if (!state.initialized || state.descriptors.length === 0) return;
-  if (action === "login_viewed") {
+  if (action === "login_viewed" || accountMilestones.has(action)) {
     if (state.reportedViews.has(action)) return;
     state.reportedViews.add(action);
-  }
-  if (action === "trial_activated") {
-    if (state.trialReported) return;
-    state.trialReported = true;
-  }
-  if (action === "auth_completed") {
-    if (state.authReported) return;
-    state.authReported = true;
   }
   const signal = buildSignal(action, screen, surface);
   if (action === "auth_completed" && state.authMethod) signal.method = state.authMethod;
@@ -632,12 +627,14 @@ export function setOnboardingAuthenticated(): void {
  */
 export function resetOnboardingAuth(): void {
   state.authenticated = false;
-  state.authReported = false;
   state.authMethod = undefined;
-  state.trialReported = false;
+  for (const action of accountMilestones) state.reportedViews.delete(action);
   state.signalHistory = state.signalHistory.filter(
     (signal) =>
-      !signal.method && signal.action !== "auth_completed" && signal.action !== "trial_activated"
+      !signal.method &&
+      !accountMilestones.has(signal.action) &&
+      signal.action !== "trial_clicked" &&
+      signal.action !== "trial_failed"
   );
 }
 

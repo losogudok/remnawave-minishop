@@ -1769,6 +1769,59 @@ class BrowserAdapterTests(TestCase):
         self.assertEqual(binds[0]["body"], {"client_id": "111.222"})
         self.assertEqual(binds[0]["headers"].get("X-CSRF-Token"), "csrf-token")
 
+    def test_trial_and_setup_events_are_scoped_and_sanitized(self) -> None:
+        home = {"screen": "home", "surface": "app"}
+        private = "private@example.com"
+        valid = [
+            ("trial_offer_viewed", "home"),
+            ("trial_clicked", "home"),
+            ("trial_failed", "home"),
+            ("trial_failed", "trial"),
+            ("setup_started", "home"),
+            ("setup_started", "trial"),
+            ("setup_started", "install"),
+        ]
+        invalid = [
+            ("trial_offer_viewed", "install", "app"),
+            ("trial_clicked", "trial", "app"),
+            ("trial_failed", "home", "guest"),
+            ("setup_started", "public_install", "public"),
+            ("setup_started", "login", "app"),
+            ("trial_started", "home", "app"),
+            ("vpn_first_connected", "install", "app"),
+        ]
+        outcome = _run_adapter_scenario(
+            {
+                "config": {"enabled": True, "measurement_id": "G-ABCD1234"},
+                "authenticated": True,
+                "signals": [
+                    {**home, "action": action, "screen": screen, "error": private, "url": private}
+                    for action, screen in valid
+                ]
+                + [
+                    {"action": action, "screen": screen, "surface": surface}
+                    for action, screen, surface in invalid
+                ],
+            }
+        )
+        messages = [item["message"] for item in outcome["frameMessages"]]
+        self.assertNotIn(private, json.dumps(messages))
+        self.assertEqual(
+            [m["name"] for m in messages if m["type"] == "ga4_event"],
+            [action for action, _ in valid],
+        )
+        messages.extend(
+            {
+                "type": "ga4_event",
+                "name": action,
+                "params": {"screen": screen, "surface": surface},
+            }
+            for action, screen, surface in invalid
+        )
+        frame = _run_frame_scenario({"messages": [{"data": m} for m in messages]})
+        events = [call for call in frame["gtagCalls"] if call[0] == "event"]
+        self.assertEqual([(call[1], call[2]["screen"]) for call in events], valid)
+
     def test_guest_login_funnel_is_explicit_and_sanitized_across_both_frames(self) -> None:
         guest = {"screen": "login", "surface": "guest"}
         bad = "private@example.com"

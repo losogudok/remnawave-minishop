@@ -206,6 +206,36 @@ describe("onboarding signal lifecycle", () => {
     });
   });
 
+  it("counts trial attempts but deduplicates the offer and setup per account", () => {
+    const win = stubWindow();
+    stubDocument([]);
+    initOnboardingSignals([validDescriptor()], {});
+    for (let attempt = 0; attempt < 2; attempt++) {
+      reportOnboardingAction("trial_offer_viewed", "home", "app");
+      reportOnboardingAction("trial_clicked", "home", "app");
+      reportOnboardingAction("trial_failed", "home", "app");
+    }
+    reportOnboardingAction("setup_started", "home", "app");
+    reportOnboardingAction("setup_started", "install", "app");
+    resetOnboardingAuth();
+    const replay: OnboardingSignal[] = [];
+    const stop = subscribeOnboardingSignals((signal) => replay.push(signal));
+    expect(replay).toEqual([]);
+    reportOnboardingAction("trial_offer_viewed", "home", "app");
+    reportOnboardingAction("setup_started", "install", "app");
+    stop();
+    expect((win.dataLayer as OnboardingSignal[]).map((signal) => signal.action)).toEqual([
+      "trial_offer_viewed",
+      "trial_clicked",
+      "trial_failed",
+      "trial_clicked",
+      "trial_failed",
+      "setup_started",
+      "trial_offer_viewed",
+      "setup_started",
+    ]);
+  });
+
   it("reports auth and trial milestones once across guest-to-auth transitions", () => {
     const win = stubWindow();
     stubDocument([]);

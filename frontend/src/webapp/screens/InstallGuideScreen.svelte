@@ -30,6 +30,7 @@
   import {
     classifyInstallOpenTarget,
     reportInstallInteraction,
+    reportOnboardingAction,
     resolveInstallSignalKind,
     type InstallOpenTargetInfo,
   } from "$lib/webapp/onboardingSignals";
@@ -125,8 +126,13 @@
     setState: setInstallStageState,
   });
 
+  let awaitingFirstConnection = $state(false);
   onMount(() => {
-    if (!publicMode) installGuidesStore?.load();
+    if (!publicMode) {
+      awaitingFirstConnection = subscription.has_connected_to_vpn === false;
+      reportOnboardingAction("setup_started", "install", "app");
+      installGuidesStore?.load();
+    }
     const updateTarget = () => {
       appliedTarget = null;
       requestedTarget = installTargetFromSearch(window.location.search);
@@ -402,7 +408,11 @@
           t("wa_install_title", {}, "Install")
         )}
       </h1>
-      <p>{t("wa_install_subtitle", {}, "Choose your platform and app.")}</p>
+      {#if !publicMode && awaitingFirstConnection && subscription.has_connected_to_vpn === true}
+        <p role="status">{t("wa_install_connection_confirmed")}</p>
+      {:else}
+        <p>{t("wa_install_subtitle", {}, "Choose your platform and app.")}</p>
+      {/if}
     </div>
     {#if installGuidesStore?.enabled && config && platforms.length}
       <div class="install-platform-topbar">

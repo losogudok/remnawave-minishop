@@ -23,8 +23,7 @@ type PrimaryPayActionLabelDeps = {
   t: Translate;
 };
 
-const PAY_FULL_SUBSCRIPTION_FALLBACK =
-  "\u041e\u043f\u043b\u0430\u0442\u0438\u0442\u044c \u043f\u043e\u043b\u043d\u0443\u044e \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443";
+const PAY_FULL_SUBSCRIPTION_FALLBACK = "View paid plans";
 const RENEW_SUBSCRIPTION_FALLBACK =
   "\u041f\u0440\u043e\u0434\u043b\u0438\u0442\u044c \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443";
 

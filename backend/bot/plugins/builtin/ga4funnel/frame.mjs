@@ -25,6 +25,10 @@ const EVENT_NAMES = new Set([
   "auth_started",
   "email_code_requested",
   "auth_failed",
+  "trial_offer_viewed",
+  "trial_clicked",
+  "trial_failed",
+  "setup_started",
   "app_download_click",
   "subscription_import_click",
   "subscription_link_copy",
@@ -244,6 +248,12 @@ function forwardEvent(data) {
   if (!EVENT_NAMES.has(name)) return;
   const params = sanitizeParams(data.params);
   if (!params.screen || !params.surface) return;
+  if (["trial_offer_viewed", "trial_clicked", "trial_failed", "setup_started"].includes(name)) {
+    if (params.surface !== "app") return;
+    if (params.screen !== "home"
+        && !(params.screen === "trial" && ["trial_failed", "setup_started"].includes(name))
+        && !(params.screen === "install" && name === "setup_started")) return;
+  }
   if (["login_view", "auth_started", "email_code_requested", "auth_failed"].includes(name)) {
     if (params.screen !== "login" || params.surface !== "guest") return;
     if (name !== "login_view" && !AUTH_METHODS.has(data.params.method)) return;

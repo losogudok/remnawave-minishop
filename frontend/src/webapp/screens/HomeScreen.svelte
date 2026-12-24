@@ -24,12 +24,12 @@
   import TelegramNotificationsBanner from "../TelegramNotificationsBanner.svelte";
   import ServerStatusCard from "../ServerStatusCard.svelte";
   import HomeCompactSummaryCard from "../HomeCompactSummaryCard.svelte";
+  import HomeTrialOffer from "../HomeTrialOffer.svelte";
   import HomeBalanceCard from "../HomeBalanceCard.svelte";
   import HomeGiveawayCard from "../HomeGiveawayCard.svelte";
   import HomeAndroidAppCard from "../HomeAndroidAppCard.svelte";
   import AccountSetupCard from "../AccountSetupCard.svelte";
   import { LinearProgress } from "$components/patterns/webapp/index.js";
-  import { formatTrafficGb } from "../../lib/webapp/formatters.js";
   import {
     formatSubscriptionCountdown,
     parseSubscriptionEndMs,
@@ -235,30 +235,14 @@
   function activeSubscriptionTermLabel(sub: SubscriptionView) {
     return activeSubscriptionTermLabelFn(sub, { t, termUnitLabel });
   }
-  function trialTrafficLabel() {
-    const limit = Number(appSettings?.trial_traffic_limit_gb || 0);
-    return limit > 0 ? formatTrafficGb(limit) : t("wa_unlimited_traffic");
-  }
-  function trialDurationLabel() {
-    const days = Number(appSettings?.trial_duration_days || 0);
-    return t("wa_sub_term_value_unit", {
-      value: days,
-      unit: termUnitLabel(days, "day"),
-    });
-  }
-
   const renewFirst = $derived(subscription.active && subscription.has_connected_to_vpn === true);
   const trialOfferAvailable = $derived(
     Boolean(!subscription?.active && appSettings?.trial_enabled && appSettings?.trial_available)
   );
-  const trialPaymentEnabled = $derived(Boolean(appSettings?.trial_payment_enabled));
   const trialRequiresOauth = $derived(
     Boolean(
       !subscription?.active && appSettings?.trial_enabled && appSettings?.trial_requires_oauth
     )
-  );
-  const trialRequiresTelegram = $derived(
-    Boolean(trialRequiresOauth && appSettings?.trial_block_reason === "disposable_email")
   );
   const referralWelcomeRequiresTelegram = $derived(
     Boolean(
@@ -266,6 +250,9 @@
       referral?.welcome_bonus_requires_telegram &&
       Number(referral?.welcome_bonus_days || 0) > 0
     )
+  );
+  const freeTrialFirst = $derived(
+    trialOfferAvailable && !appSettings?.trial_payment_enabled && !referralWelcomeRequiresTelegram
   );
   // A trial/welcome card above already carries the screen's primary action, so
   // the purchase button steps down to secondary instead of competing with it.
@@ -446,7 +433,24 @@
     />
   {/if}
 
+  {#snippet trialOffer()}
+    <HomeTrialOffer
+      {appSettings}
+      {trialOfferAvailable}
+      {trialBusy}
+      {activateTrial}
+      {linkTelegramBusy}
+      {linkTelegramAndActivateTrial}
+      {goSecurity}
+      {termUnitLabel}
+      {t}
+    />
+  {/snippet}
+
   <div class="home-bottom">
+    {#if freeTrialFirst}
+      {@render trialOffer()}
+    {/if}
     {#if appSettings?.giveaway_enabled && api}
       <HomeGiveawayCard {api} {openExternalLink} {t} />
     {/if}
@@ -456,7 +460,7 @@
       {openExternalLink}
       {t}
     />
-    {#if compactHomeEnabled}
+    {#if compactHomeEnabled && !freeTrialFirst}
       <UserExtensionPoint target="user.home.summary">
         <HomeCompactSummaryCard
           {balance}
@@ -775,111 +779,8 @@
         </Card>
       {/if}
 
-      {#if trialOfferAvailable}
-        <Card class="trial-card trial-offer-card">
-          <div class="trial-card-head">
-            <Gift size={22} />
-            <span>
-              <strong>{t("wa_trial_offer_title", {}, "Start with a grace period")}</strong>
-              <small>{t("wa_trial_title")}</small>
-            </span>
-          </div>
-          <p class="trial-card-description">
-            {trialPaymentEnabled
-              ? t(
-                  "wa_trial_offer_paid_description",
-                  {
-                    duration: trialDurationLabel(),
-                    traffic: trialTrafficLabel(),
-                  },
-                  "Pay once to activate {duration} of trial access with {traffic}."
-                )
-              : t(
-                  "wa_trial_offer_description",
-                  {
-                    duration: trialDurationLabel(),
-                    traffic: trialTrafficLabel(),
-                  },
-                  "Activate a trial: {duration} of access and {traffic} available to download for free."
-                )}
-          </p>
-          <div class="trial-card-facts">
-            <span>
-              <small>{t("wa_trial_duration_label", {}, "Duration")}</small>
-              <strong>{trialDurationLabel()}</strong>
-            </span>
-            <span>
-              <small>{t("wa_trial_download_traffic_label", {}, "Available to download")}</small>
-              <strong>{trialTrafficLabel()}</strong>
-            </span>
-          </div>
-          <Button class="wide trial-card-action" onclick={activateTrial} disabled={trialBusy}>
-            <Gift size={18} />
-            {trialPaymentEnabled
-              ? t("wa_trial_pay_and_activate", {}, "Pay and activate")
-              : t("wa_trial_try_free", {}, "Try for free")}
-          </Button>
-        </Card>
-      {:else if trialRequiresOauth}
-        <Card class="trial-card trial-offer-card">
-          <div class="trial-card-head">
-            <Gift size={22} />
-            <span>
-              <strong>
-                {trialRequiresTelegram
-                  ? t("wa_trial_telegram_required_title", {}, "Link Telegram to start trial")
-                  : t("wa_trial_oauth_required_title", {}, "Link an account to start trial")}
-              </strong>
-              <small>{t("wa_trial_title")}</small>
-            </span>
-          </div>
-          <p class="trial-card-description">
-            {trialRequiresTelegram
-              ? t(
-                  "wa_trial_telegram_required_description",
-                  {
-                    duration: trialDurationLabel(),
-                    traffic: trialTrafficLabel(),
-                  },
-                  "To activate a {duration} trial with {traffic}, link Telegram first."
-                )
-              : t(
-                  "wa_trial_oauth_required_description",
-                  {
-                    duration: trialDurationLabel(),
-                    traffic: trialTrafficLabel(),
-                  },
-                  "To activate a {duration} trial with {traffic}, link Telegram or another available login provider first."
-                )}
-          </p>
-          <div class="trial-card-facts">
-            <span>
-              <small>{t("wa_trial_duration_label", {}, "Duration")}</small>
-              <strong>{trialDurationLabel()}</strong>
-            </span>
-            <span>
-              <small>{t("wa_trial_download_traffic_label", {}, "Available to download")}</small>
-              <strong>{trialTrafficLabel()}</strong>
-            </span>
-          </div>
-          {#if trialRequiresTelegram}
-            <Button
-              class="wide trial-card-action settings-telegram-link-btn attention-wrap"
-              variant="telegram"
-              onclick={linkTelegramAndActivateTrial}
-              disabled={linkTelegramBusy || trialBusy}
-            >
-              <AttentionDot />
-              <Send size={18} />
-              {t("wa_trial_link_telegram_and_activate", {}, "Link and activate")}
-            </Button>
-          {:else}
-            <Button class="wide trial-card-action attention-wrap" onclick={goSecurity}>
-              <AttentionDot />
-              {t("wa_trial_choose_oauth_provider", {}, "Choose login provider")}
-            </Button>
-          {/if}
-        </Card>
+      {#if !freeTrialFirst && (trialOfferAvailable || trialRequiresOauth)}
+        {@render trialOffer()}
       {/if}
     {/if}
 

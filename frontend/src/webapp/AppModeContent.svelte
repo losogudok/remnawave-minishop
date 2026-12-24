@@ -39,7 +39,6 @@
     type SubscriptionView,
     type TermUnitLabel,
     type Translate,
-    type VoidAction,
     type WebappConfig,
     type WebappRecord,
   } from "$lib/webapp/types.js";
@@ -86,7 +85,7 @@
   };
 
   type AppModeControls = {
-    closeActivationSuccessDialog: VoidAction;
+    closeActivationSuccessDialog: (action?: "setup") => void;
     setLanguageMenuOpen: BooleanAction;
     setThemePreference: StringAction;
     setPasswordLoginMode: BooleanAction;
