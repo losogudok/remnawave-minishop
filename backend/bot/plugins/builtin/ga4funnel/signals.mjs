@@ -31,6 +31,8 @@ const SCREENS = new Set([
   "status",
   "extensions",
 ]);
+const AUTH_METHODS = new Set(["telegram", "email", "password", "google", "yandex", "discord", "passkey", "qr", "other"]);
+const FAILURE_STAGES = new Set(["request", "verify", "provider", "cancelled", "timeout"]);
 const SURFACES = new Set(["guest", "public", "app"]);
 const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
 const SAFE_VALUE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -190,6 +192,7 @@ async function postBind(clientId, sessionId) {
     credentials: "same-origin",
     cache: "no-store",
     headers,
+    keepalive: true,
     body: JSON.stringify(payload),
   });
   return Boolean(response && response.ok);
@@ -241,8 +244,21 @@ function mapSignal(signal, attribution) {
   if (action === "connect_opened") {
     return { name: "connect_instructions_opened", params: baseParams(signal) };
   }
-  if (action === "auth_completed") {
-    return { name: "login", params: baseParams(signal) };
+  if (action === "auth_completed" && surface === "app") {
+    const params = baseParams(signal);
+    if (AUTH_METHODS.has(signal.method)) params.method = signal.method;
+    return { name: "login", params };
+  }
+  if (screen === "login" && surface === "guest") {
+    if (action === "login_viewed") return { name: "login_view", params: baseParams(signal) };
+    if (["auth_started", "email_code_requested", "auth_failed"].includes(action)) {
+      if (!AUTH_METHODS.has(signal.method)) return null;
+      const params = { ...baseParams(signal), method: signal.method };
+      if (action === "auth_failed" && FAILURE_STAGES.has(signal.failure_stage)) {
+        params.failure_stage = signal.failure_stage;
+      }
+      return { name: action, params };
+    }
   }
   return null;
 }
@@ -455,15 +471,25 @@ export function mountOnboardingSignals(host) {
       if (event.data.type === "ga4_context") {
         const nextClientId = safeClientId(event.data.client_id);
         const nextSessionId = safeSessionId(event.data.session_id);
+        // Forced context replies can repeat a session without a client ID.
+        // Do not feed identical replies back into the retry loop.
+        const changed = (nextClientId && nextClientId !== frameClientId) ||
+          (nextSessionId && nextSessionId !== frameSessionId);
         if (nextClientId) frameClientId = nextClientId;
         if (nextSessionId) frameSessionId = nextSessionId;
-        if ((nextClientId || nextSessionId) && observeAuth()) {
+        if (changed && observeAuth()) {
           void bindOnce();
         }
       }
     } catch {
       // Malformed frame messages are isolated.
     }
+  };
+
+  const resumeBinding = () => {
+    if (!mounted || !observeAuth()) return;
+    requestFrameContext();
+    void bindOnce();
   };
 
   const stopFrame = () => {
@@ -479,6 +505,8 @@ export function mountOnboardingSignals(host) {
     if (win) {
       try {
         win.removeEventListener("message", onFrameMessage);
+        win.removeEventListener("online", resumeBinding);
+        win.removeEventListener("pageshow", resumeBinding);
       } catch {
         // Listener cleanup is best effort.
       }
@@ -533,6 +561,8 @@ export function mountOnboardingSignals(host) {
     if (!win) return;
     try {
       win.addEventListener("message", onFrameMessage);
+      win.addEventListener("online", resumeBinding);
+      win.addEventListener("pageshow", resumeBinding);
     } catch {
       return;
     }

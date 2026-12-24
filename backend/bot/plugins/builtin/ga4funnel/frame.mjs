@@ -21,6 +21,10 @@ const UTM_TO_CAMPAIGN = {
 };
 const EVENT_NAMES = new Set([
   "page_view",
+  "login_view",
+  "auth_started",
+  "email_code_requested",
+  "auth_failed",
   "app_download_click",
   "subscription_import_click",
   "subscription_link_copy",
@@ -45,6 +49,8 @@ const SCREENS = new Set([
   "status",
   "extensions",
 ]);
+const AUTH_METHODS = new Set(["telegram", "email", "password", "google", "yandex", "discord", "passkey", "qr", "other"]);
+const FAILURE_STAGES = new Set(["request", "verify", "provider", "cancelled", "timeout"]);
 const SURFACES = new Set(["guest", "public", "app"]);
 
 let initialized = false;
@@ -237,6 +243,16 @@ function forwardEvent(data) {
   const name = typeof data.name === "string" ? data.name : "";
   if (!EVENT_NAMES.has(name)) return;
   const params = sanitizeParams(data.params);
+  if (!params.screen || !params.surface) return;
+  if (["login_view", "auth_started", "email_code_requested", "auth_failed"].includes(name)) {
+    if (params.screen !== "login" || params.surface !== "guest") return;
+    if (name !== "login_view" && !AUTH_METHODS.has(data.params.method)) return;
+    if (name === "auth_failed" && FAILURE_STAGES.has(data.params.failure_stage)) {
+      params.failure_stage = data.params.failure_stage;
+    }
+  }
+  if (["auth_started", "email_code_requested", "auth_failed", "login"].includes(name)
+      && AUTH_METHODS.has(data.params.method)) params.method = data.params.method;
   const screen = safeScreen(params.screen);
   const eventParams = {
     ...params,

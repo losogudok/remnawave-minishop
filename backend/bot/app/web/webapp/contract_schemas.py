@@ -47,6 +47,11 @@ class WebappPluginLoginProviderOut(HttpResponseModel):
     start_path: str = Field(alias="startPath")
 
 
+class LoginTrialOut(HttpResponseModel):
+    days: int
+    traffic_gb: float
+
+
 class WebappBootstrapConfigOut(HttpResponseModel):
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
@@ -93,6 +98,7 @@ class WebappBootstrapConfigOut(HttpResponseModel):
     recommended_auth_providers: list[str] = Field(alias="recommendedAuthProviders")
     wide_auth_providers: list[str] = Field(alias="wideAuthProviders")
     registration_invite_only_enabled: bool = Field(alias="registrationInviteOnlyEnabled")
+    login_trial: LoginTrialOut | None = Field(default=None, alias="loginTrial")
     invite_link_prefix: str = Field(default="discount", alias="inviteLinkPrefix")
     checkout_plans: list[dict[str, Any]] = Field(default_factory=list, alias="checkoutPlans")
     app_version: str = Field(alias="appVersion")

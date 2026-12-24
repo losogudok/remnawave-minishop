@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  destroyOnboardingSignals,
+  initOnboardingSignals,
+  subscribeOnboardingSignals,
+  type OnboardingSignal,
+} from "./onboardingSignals";
 import { runWebappBoot } from "./webappBoot.js";
 import { createTelegramSdk } from "./telegramSdk.js";
 type TestOverrides = Record<string, unknown>;
@@ -46,11 +52,37 @@ function makeDeps(overrides: TestOverrides = {}) {
 }
 
 afterEach(() => {
+  destroyOnboardingSignals();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe("runWebappBoot", () => {
+  it.each([
+    ["?external_auth=google:success", "/", "auth_completed", "google"],
+    ["?telegram_auth=success", "/", "auth_completed", "telegram"],
+    ["?external_auth=private@example.com:cancelled", "/", "auth_failed", "other"],
+    ["?external_auth=google:success", "/settings/security", "", ""],
+    ["?telegram_auth=success", "/settings/security", "", ""],
+    ["", "/", "", ""],
+  ])(
+    "separates login callbacks from linking and session restoration %s %s",
+    async (query, path, action, method) => {
+      installBrowser(query, path);
+      initOnboardingSignals(
+        [{ owner: "analytics", id: "test", connect_hosts: ["https://analytics.example"] }],
+        null
+      );
+      const seen: OnboardingSignal[] = [];
+      subscribeOnboardingSignals((signal) => seen.push(signal));
+      await runWebappBoot(makeDeps());
+      expect(seen.map((signal) => [signal.action, signal.method])).toEqual(
+        action ? [[action, method]] : []
+      );
+      expect(JSON.stringify(seen)).not.toContain("private");
+    }
+  );
+
   it("keeps sign-in available before there is an authenticated user", async () => {
     installBrowser();
     const deps = makeDeps({

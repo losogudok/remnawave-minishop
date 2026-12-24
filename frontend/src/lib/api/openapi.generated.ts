@@ -10850,6 +10850,13 @@ export interface components {
        */
       user_label: string | null;
     };
+    /** LoginTrialOut */
+    LoginTrialOut: {
+      /** Days */
+      days: number;
+      /** Traffic Gb */
+      traffic_gb: number;
+    };
     /** MenuButtonInfo */
     MenuButtonInfo: {
       /**
@@ -15145,6 +15152,8 @@ export interface components {
       language: string;
       /** Languages */
       languages: components["schemas"]["WebappBootstrapLanguageOut"][];
+      /** @default null */
+      loginTrial: components["schemas"]["LoginTrialOut"] | null;
       /** Logourl */
       logoUrl: string;
       /**

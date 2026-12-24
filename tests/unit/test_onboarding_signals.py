@@ -324,6 +324,29 @@ def _bootstrap_request() -> SimpleNamespace:
     )
 
 
+def test_guest_trial_terms_follow_public_registration_settings() -> None:
+    request = _bootstrap_request()
+    settings = request.app["settings"]
+    settings.TRIAL_ENABLED = True
+    settings.TRIAL_PAYMENT_ENABLED = False
+    settings.REGISTRATION_INVITE_ONLY_ENABLED = False
+    settings.TRIAL_DURATION_DAYS = 7
+    settings.TRIAL_TRAFFIC_LIMIT_GB = 12.5
+
+    def offer() -> object:
+        return webapp_assets._build_webapp_bootstrap_payload(request)["config"]["loginTrial"]
+
+    assert offer() == {"days": 7, "traffic_gb": 12.5}
+    settings.TRIAL_PAYMENT_ENABLED = True
+    assert offer() is None
+    settings.TRIAL_PAYMENT_ENABLED = False
+    settings.TRIAL_ENABLED = False
+    assert offer() is None
+    settings.TRIAL_ENABLED = True
+    settings.REGISTRATION_INVITE_ONLY_ENABLED = True
+    assert offer() is None
+
+
 def test_bootstrap_payload_carries_sanitized_signal_descriptors() -> None:
     descriptor = OnboardingSignalDescriptorOut(
         owner="ga4funnel",

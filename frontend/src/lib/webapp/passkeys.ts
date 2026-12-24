@@ -1,3 +1,4 @@
+import { reportAuthStep } from "./onboardingSignals";
 import { unwrap, type ApiClient } from "./publicApi.js";
 import { MANUAL_LOGOUT_FLAG_KEY } from "./constants.js";
 import { clearManualLogoutFlag } from "./session.js";
@@ -189,6 +190,7 @@ export async function loginWithPasskey(apiBase = "/api"): Promise<void> {
     credentials: "same-origin",
   }).then((response) => response.json());
   if (!verifyResponse.ok) throw verifyResponse;
+  reportAuthStep("auth_completed", "passkey");
   clearManualLogoutFlag(MANUAL_LOGOUT_FLAG_KEY);
   window.location.assign("/home");
 }

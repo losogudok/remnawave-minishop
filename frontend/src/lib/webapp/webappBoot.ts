@@ -1,3 +1,4 @@
+import { reportAuthStep } from "./onboardingSignals";
 import {
   accountMergeErrorMessage,
   readMagicLoginToken,
@@ -204,12 +205,14 @@ async function runWebappBootSequence({
   const magicToken = readMagicLoginToken();
   if (magicToken && (await finalizeMagicLogin(magicToken))) return;
 
+  const linkReturn = /^\/settings(?:\/security)?\/?$/.test(new URL(window.location.href).pathname);
   const externalAuth = readExternalAuthStatus();
   if (externalAuth?.status === "success") {
     clearManualLogoutFlag();
     clearAuthQuery();
     try {
       await loadData();
+      if (!linkReturn) reportAuthStep("auth_completed", externalAuth.provider);
       try {
         await linkTelegramAfterExternalAuth?.();
       } catch {
@@ -249,6 +252,12 @@ async function runWebappBootSequence({
       clearToken();
     }
   } else if (externalAuth) {
+    if (!linkReturn)
+      reportAuthStep(
+        "auth_failed",
+        externalAuth.provider,
+        externalAuth.status === "cancelled" ? "cancelled" : "provider"
+      );
     clearAuthQuery();
     setAuthStatus(
       externalAuth.status === "account_exists"
@@ -263,15 +272,13 @@ async function runWebappBootSequence({
   }
 
   const telegramAuthStatus = readTelegramAuthStatus();
-  const telegramLinkReturn = /^\/settings(?:\/security)?\/?$/.test(
-    new URL(window.location.href).pathname
-  );
   if (telegramAuthStatus === "success") {
     clearManualLogoutFlag();
     clearAuthQuery();
     try {
       await loadData({ fresh: true });
-      if (telegramLinkReturn) showAccountLinkStatus?.(t("wa_settings_linked"));
+      if (linkReturn) showAccountLinkStatus?.(t("wa_settings_linked"));
+      else reportAuthStep("auth_completed", "telegram");
       return;
     } catch (error) {
       if (!isInvalidSession(error)) throw error;
@@ -308,7 +315,7 @@ async function runWebappBootSequence({
           : telegramAuthStatus === "invite_required"
             ? "wa_auth_invite_required"
             : "wa_auth_telegram_not_confirmed";
-    if (telegramLinkReturn) {
+    if (linkReturn) {
       try {
         await loadData();
         showAccountLinkStatus?.(t(messageKey));
@@ -318,6 +325,12 @@ async function runWebappBootSequence({
         clearToken();
       }
     }
+    if (!linkReturn)
+      reportAuthStep(
+        "auth_failed",
+        "telegram",
+        telegramAuthStatus === "cancelled" ? "cancelled" : "provider"
+      );
     setAuthStatus(t(messageKey), true);
   }
 

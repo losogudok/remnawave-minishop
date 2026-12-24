@@ -559,6 +559,7 @@ def _build_webapp_bootstrap_payload(
     # compatibility import cycle. These plans contain public catalog data only;
     # user-specific quotes are still attached after authentication.
     from .serializers import _serialize_plans
+    from .serializers_billing_options import serialize_login_trial
 
     return {
         "config": {
@@ -610,6 +611,7 @@ def _build_webapp_bootstrap_payload(
             "recommendedAuthProviders": cached["recommended_auth_providers"],
             "wideAuthProviders": cached["wide_auth_providers"],
             "registrationInviteOnlyEnabled": cached["registration_invite_only_enabled"],
+            "loginTrial": serialize_login_trial(settings),
             "inviteLinkPrefix": invitation_link_prefix(settings),
             "checkoutPlans": _serialize_plans(
                 settings,

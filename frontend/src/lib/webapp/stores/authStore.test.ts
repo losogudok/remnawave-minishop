@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  destroyOnboardingSignals,
+  initOnboardingSignals,
+  reportOnboardingAction,
+  subscribeOnboardingSignals,
+  type OnboardingSignal,
+} from "../onboardingSignals";
 import { createAuthStore } from "./authStore.js";
 import { rememberInstallAuthDestination } from "../installAuthDestination";
 type TestOverrides = Record<string, unknown>;
@@ -34,6 +41,7 @@ function installBrowser() {
 }
 
 afterEach(() => {
+  destroyOnboardingSignals();
   vi.unstubAllGlobals();
 });
 
@@ -141,6 +149,37 @@ describe("authStore", () => {
     expect(deps.setToken).toHaveBeenCalledWith("session-token", "csrf-token");
     expect(deps.loadData).toHaveBeenCalledOnce();
     expect(linkTelegramAfterExternalAuth).toHaveBeenCalledOnce();
+  });
+
+  it("binds a verified session before account loading and does not report a second login or verification failure", async () => {
+    installBrowser();
+    initOnboardingSignals(
+      [{ owner: "analytics", id: "test", connect_hosts: ["https://analytics.example"] }],
+      null
+    );
+    const seen: OnboardingSignal[] = [];
+    subscribeOnboardingSignals((signal) => seen.push(signal));
+    const atLoad: string[] = [];
+    const { store } = makeAuthStore({
+      publicApi: vi.fn().mockResolvedValue({ ok: true, csrf_token: "secret" }),
+      loadData: async () => {
+        atLoad.push(...seen.map((signal) => signal.action));
+        throw new Error("account load failed");
+      },
+    });
+    store.update((s) => ({
+      ...s,
+      externalOauthPending: true,
+      pendingExternalProvider: "google",
+      emailCode: "123456",
+    }));
+    await store.verifyEmailCode();
+    expect(atLoad).toEqual(["auth_completed"]);
+    reportOnboardingAction("auth_completed", "home", "app");
+    expect(seen.map((signal) => [signal.action, signal.method])).toEqual([
+      ["auth_completed", "google"],
+    ]);
+    expect(JSON.stringify(seen)).not.toMatch(/secret|123456/);
   });
 
   it("deduplicates simultaneous email code verification requests", async () => {

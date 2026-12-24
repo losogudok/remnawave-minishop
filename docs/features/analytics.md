@@ -54,12 +54,16 @@ CSP и валидация сообщений ограничивают автом
 | Сигнал Core | Событие GA4 | Условие |
 | --- | --- | --- |
 | `screen_viewed` | `page_view` | Любой разрешённый экран; `page_location` синтетический: `<origin>/__/<screen>`, `page_title` = имя экрана. |
+| `login_viewed` | `login_view` | Открыта форма выбора способа входа. Скрытый iframe, ввод кода, форма оплаты, ввод пароля, подтверждение QR-кода и режим обслуживания не учитываются. |
+| `auth_started` | `auth_started` | Запущена авторизация через выбранного провайдера или отправлен запрос входа по почте. |
+| `email_code_requested` | `email_code_requested` | Сервер принял запрос кода, включая повторную отправку. Доставка письма не подтверждается. |
+| `auth_failed` | `auth_failed` | Этап ошибки в `failure_stage` (`request`, `verify`, `provider`, `cancelled`, `timeout`). Текст ошибки не передаётся. |
 | `external_opened` | `app_download_click` | Только экраны `install` и `public_install`. |
 | `app_opened` | `subscription_import_click` | Только экраны `install` и `public_install`. |
 | `text_copied` | `subscription_link_copy` | Только экраны `install` и `public_install`. |
 | `share_opened` | `install_guide_share` | Только экраны `install` и `public_install`. |
 | `connect_opened` | `connect_instructions_opened` | Любой экран. |
-| `auth_completed` | `login` | Диагностика перехода гость → аккаунт, не конверсия. |
+| `auth_completed` | `login` | Вход в аккаунт, включая успешный возврат от OAuth. Привязка провайдера в настройках не считается входом. |
 | `trial_activated` | — | Игнорируется: серверное событие авторитетно. |
 
 К каждому событию явно добавляются синтетические `page_location` (`<origin>/__/<screen>`),
@@ -89,13 +93,32 @@ Telegram ID, внутренние ID пользователя и произво�
   скачиваний и форм). Иначе GA4 может фиксировать паразитные просмотры документа iframe и
   мгновенные события `scroll` на скрытом `0×0` фрейме.
 - **Зарегистрируйте нужные специальные параметры (Custom Dimensions, уровень события).**
-  Для разрезов по воронке добавьте `surface`, `screen`, `ad_code` и `sale_mode` (при необходимости
+  Для разрезов по воронке добавьте `surface`, `screen`, `ad_code`, `sale_mode`, `method` и `failure_stage` (при необходимости
   также `months`, `days`, `traffic_gb`).
 - **Определите ключевые события (Key Events).**
   Событие `purchase` является ключевым по умолчанию; отметьте `sign_up`, `trial_started` и
   `vpn_first_connected` как ключевые события, если они соответствуют целевым конверсиям вашего
   проекта, и удалите неиспользуемые шаблонные ключевые события (`close_convert_lead`,
   `qualify_lead`).
+
+### Как проверить вход и регистрацию
+
+В закрытой воронке выберите `login_view` → `auth_started` → `login` и разрешите
+промежуточные события. Для почты между вторым и третьим шагом добавьте
+`email_code_requested`. Сравнивайте пользователей по способу входа (`method` на втором
+шаге). Повторные попытки и ошибки одного пользователя могут встречаться несколько раз.
+Переход к провайдеру может прервать отправку браузерного события.
+
+Для регистрации используйте отдельную последовательность `login_view` → `auth_started` →
+`sign_up`. Регистрация на сервере может произойти раньше браузерного `login`. Действующие
+клиенты тоже видят форму входа. Пропущенный шаг не доказывает уход с сайта. Регистрации
+без браузерной привязки сверяйте по состоянию очереди, включая `binding_missing`.
+
+В DebugView откройте форму входа и проверьте одно событие `login_view` и один явный
+`page_view` с заголовком `login`. В отчётах по экранам учитывайте только `page_view`
+с заполненными `surface` и `screen`. Исключайте автоматические просмотры документа
+`/api/plugins/ga4funnel/frame` и `/__/analytics-frame` только на шаге просмотра,
+иначе фильтр исключит и серверные события без страницы.
 
 ## Что отправляет сервер
 
@@ -104,7 +127,7 @@ Telegram ID, внутренние ID пользователя и произво�
 
 | Событие GA4 | Источник | Дедупликация |
 | --- | --- | --- |
-| `sign_up` | `user.registered` (кроме технических `panel_sync`) | `sign_up:user:<id>` |
+| `sign_up` | `user.registered` (кроме технических `panel_sync`), параметр `method` для известных способов регистрации | `sign_up:user:<id>` |
 | `trial_started` | `trial.activated`, параметры `days`, `traffic_gb` | `trial_started:user:<id>` |
 | `purchase` | `payment.succeeded` через durable outbox, параметры `transaction_id`, `value`, `currency`, `sale_mode`, `months` | `purchase:payment:<id>` |
 | `vpn_first_connected` | `panel.webhook_received` с `user.first_connected` или подтверждение панели | `first_connected:user:<id>` |

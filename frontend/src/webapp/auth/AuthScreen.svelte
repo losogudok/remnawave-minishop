@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { components } from "$lib/api/openapi.generated";
+  import { reportAuthStep, reportOnboardingAction } from "$lib/webapp/onboardingSignals";
+  import { unitPluralBucket } from "$lib/webapp/plurals.js";
   import type { LanguageOption } from "$lib/webapp/languageView.js";
   import {
     Check,
@@ -37,6 +39,7 @@
     authProviders?: string[];
     compactLoginEnabled?: boolean;
     devMode?: boolean;
+    loginTrial?: components["schemas"]["LoginTrialOut"] | null;
     emailAuthEnabled?: boolean;
     pluginLoginProviders?: components["schemas"]["WebappPluginLoginProviderOut"][];
     registrationInviteOnlyEnabled?: boolean;
@@ -181,9 +184,28 @@
   const authCardHeight = $derived(authPanelHeight ? `${authPanelHeight}px` : undefined);
   const showLanguageSelect = $derived(languageOptions.length > 1);
   const showInviteOnlyHint = $derived(shouldShowInviteOnlyHint(CFG));
-  const loginIntro = $derived(
-    t("wa_login_intro", {}, "Sign in to manage your subscription, payments, and devices.")
+  const showLoginForm = $derived(
+    screen !== "code" && !passwordModeActive && !qrApprovalPending && !CFG.maintenanceModeEnabled
   );
+  $effect(() => {
+    if (showLoginForm) reportOnboardingAction("login_viewed", "login", "guest");
+  });
+
+  const loginIntro = $derived.by(() => {
+    const offer = CFG.loginTrial;
+    let trial = "";
+    if (showLoginForm && offer && offer.days > 0) {
+      const duration = `${offer.days} ${t(`wa_sub_term_day_${unitPluralBucket(offer.days, currentLang)}`)}`;
+      trial =
+        offer.traffic_gb > 0
+          ? t("wa_login_trial", {
+              duration,
+              traffic: `${offer.traffic_gb.toLocaleString(currentLang)} ${t("wa_unit_gb")}`,
+            })
+          : t("wa_login_trial_duration", { duration });
+    }
+    return t("wa_login_intro", { trial }, "Choose how to sign in or create an account.").trim();
+  });
   const languageSelectContentProps = { trapFocus: false } as Record<string, unknown>;
 
   function isCompact(provider: string): boolean {
@@ -198,21 +220,27 @@
 
   function openProvider(provider: string): void {
     if (externalOAuthNeedsBrowser(provider)) return;
+    reportAuthStep("auth_started", provider);
     window.location.assign(buildExternalOAuthStartUrl(provider, "login", currentLang));
   }
 
   function openPluginProvider(startPath: string): void {
     if (isOAuthWebview()) return;
     const url = buildPluginLoginStartUrl(startPath, currentLang);
-    if (url) window.location.assign(url);
+    if (url) {
+      reportAuthStep("auth_started", "other");
+      window.location.assign(url);
+    }
   }
 
   async function openPasskeyLogin(): Promise<void> {
+    reportAuthStep("auth_started", "passkey");
     externalLoginBusy = true;
     externalLoginStatus = "";
     try {
       await loginWithPasskey(String(CFG.apiBase || "/api"));
     } catch {
+      reportAuthStep("auth_failed", "passkey", "provider");
       externalLoginStatus = t("wa_security_passkey_failed", {}, "Could not sign in with passkey");
     } finally {
       externalLoginBusy = false;

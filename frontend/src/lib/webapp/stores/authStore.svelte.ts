@@ -1,3 +1,4 @@
+import { reportAuthStep } from "../onboardingSignals";
 import {
   readRegistrationInviteParam,
   clearAuthQuery,
@@ -401,6 +402,7 @@ export function createAuthStore({
           setAuthStatus(t("wa_auth_login_confirm_failed"), true);
           return false;
         }
+        reportAuthStep("auth_completed", "email");
         clearPendingEmailCode();
         clearAuthQuery();
         await loadData();
@@ -494,6 +496,7 @@ export function createAuthStore({
       try {
         const response = await publicApi(buildAuthExternalRequestPath(), {});
         if (!response.ok) throw response;
+        reportAuthStep("email_code_requested", s.pendingExternalProvider);
         const payload = unwrap(response);
         const presetCode = String(payload.email_code || "")
           .replace(/\D/g, "")
@@ -506,6 +509,7 @@ export function createAuthStore({
         );
         startCooldownTimer(Number(payload.retry_after || 60));
       } catch (error: unknown) {
+        reportAuthStep("auth_failed", s.pendingExternalProvider, "request");
         setAuthStatus(externalConfirmationError(error, "wa_auth_send_code_failed"), true);
       } finally {
         updateState((s) => ({ ...s, authBusy: false }));
@@ -536,6 +540,7 @@ export function createAuthStore({
       authBusy: true,
       passwordLoginFallback: false,
     }));
+    reportAuthStep("auth_started", "email");
     setAuthStatus(t("wa_auth_sending_code"));
     try {
       const payload: Record<string, unknown> = { email: normalized, language: currentLang() };
@@ -551,11 +556,13 @@ export function createAuthStore({
         .replace(/\D/g, "")
         .slice(0, 6);
       updateState((s) => ({ ...s, pendingEmail: normalized, emailCode: presetCode }));
+      reportAuthStep("email_code_requested", "email");
       writePendingEmailCodeSession(normalized);
       changeScreen("code");
       setAuthStatus("");
       startCooldownTimer(60);
     } catch (error: unknown) {
+      reportAuthStep("auth_failed", "email", "request");
       setAuthStatus(emailError(error, t("wa_auth_send_code_failed"), t), true);
     } finally {
       updateState((s) => ({ ...s, authBusy: false }));
@@ -585,7 +592,9 @@ export function createAuthStore({
       authBusy: true,
       passwordLoginFallback: false,
     }));
+    reportAuthStep("auth_started", "password");
     setAuthStatus(t("wa_auth_checking_password"));
+    let verified = false;
     try {
       const response = await publicApi(buildAuthEmailPasswordPath(), {
         email: normalized,
@@ -594,10 +603,13 @@ export function createAuthStore({
       if (!response.ok) throw response;
       const responsePayload = unwrap(response);
       if (!setSessionFromAuthResponse(responsePayload, setToken)) throw response;
+      verified = true;
+      reportAuthStep("auth_completed", "password");
       clearPendingEmailCode();
       await loadData();
       setAuthStatus("");
     } catch (error: unknown) {
+      if (!verified) reportAuthStep("auth_failed", "password", "verify");
       const errorCode = stringField(asRecord(error).error);
       if (errorCode === "rate_limited") {
         setAuthStatus(emailError(error, t("wa_auth_password_login_failed"), t), true);
@@ -616,6 +628,7 @@ export function createAuthStore({
     const s = state;
     if (s.authBusy) return;
     const externalOauthPending = s.externalOauthPending;
+    const provider = externalOauthPending ? s.pendingExternalProvider : "email";
     const code = s.emailCode.replace(/\D/g, "").slice(0, 6);
     if (code.length !== 6) {
       setAuthStatus(t("wa_auth_enter_code_6digits"), true);
@@ -623,12 +636,15 @@ export function createAuthStore({
     }
     updateState((s) => ({ ...s, authBusy: true }));
     setAuthStatus(t("wa_auth_checking_code"));
+    let verified = false;
     try {
       if (externalOauthPending) {
         const response = await publicApi(buildAuthExternalVerifyPath(), { code });
         if (!response.ok) throw response;
         const responsePayload = unwrap(response);
         if (!setSessionFromAuthResponse(responsePayload, setToken)) throw response;
+        verified = true;
+        reportAuthStep("auth_completed", provider);
         updateState((s) => ({
           ...s,
           externalOauthPending: false,
@@ -653,10 +669,13 @@ export function createAuthStore({
       if (!response.ok) throw response;
       const responsePayload = unwrap(response);
       if (!setSessionFromAuthResponse(responsePayload, setToken)) throw response;
+      verified = true;
+      reportAuthStep("auth_completed", provider);
       clearPendingEmailCode();
       await loadData();
       setAuthStatus("");
     } catch (error: unknown) {
+      if (!verified) reportAuthStep("auth_failed", provider, "verify");
       setAuthStatus(
         externalOauthPending
           ? externalConfirmationError(error, "wa_auth_invalid_code")
@@ -676,6 +695,7 @@ export function createAuthStore({
     if (s.authBusy || s.telegramLoginBusy) return;
     setAuthStatus("");
 
+    reportAuthStep("auth_started", "telegram");
     const isTelegramMiniAppAttempt = telegramSdk.hasLaunchParams();
     if (!isTelegramMiniAppAttempt && telegramOAuthClientId) {
       updateState((s) => ({ ...s, telegramLoginBusy: true }));
@@ -696,11 +716,15 @@ export function createAuthStore({
           if (!isActiveTelegramLoginAttempt(attemptId)) return;
           const initData = getTelegramMiniAppInitData();
           if (initData) {
-            await finalizeTelegramAuth(initData, "init_data", { signal: loginTimeout.signal });
+            const ok = await finalizeTelegramAuth(initData, "init_data", {
+              signal: loginTimeout.signal,
+            });
+            if (!ok && !loginTimeout.timedOut) reportAuthStep("auth_failed", "telegram", "verify");
             return;
           }
 
           if (!telegramOAuthClientId) {
+            reportAuthStep("auth_failed", "telegram", "provider");
             setAuthStatus(t("wa_auth_telegram_not_configured"), true);
             return;
           }
@@ -711,6 +735,7 @@ export function createAuthStore({
       ]);
     } catch (error: unknown) {
       if (!isActiveTelegramLoginAttempt(attemptId)) return;
+      if (!loginTimeout.timedOut) reportAuthStep("auth_failed", "telegram", "provider");
       if (stringField(asRecord(error).name) === "AbortError") {
         setAuthStatus(t("wa_auth_telegram_timeout"), true);
       } else {
@@ -719,6 +744,7 @@ export function createAuthStore({
     } finally {
       loginTimeout.clear();
       if (loginTimeout.timedOut) {
+        reportAuthStep("auth_failed", "telegram", "timeout");
         setAuthStatus(t("wa_auth_telegram_timeout"), true);
         updateState((s) => ({ ...s, authBusy: false }));
       }

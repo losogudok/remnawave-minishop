@@ -18,6 +18,7 @@ from .config import (
     VPN_FIRST_CONNECTED,
     ga4_configured,
     is_within_backdating_window,
+    sanitize_event_params,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,7 +53,8 @@ async def on_user_registered(ctx: PluginContext, payload: dict[str, Any]) -> Non
     if not ga4_configured(ctx.settings):
         return
     # Panel-sync rows are technical copies, not real user creations.
-    if str(payload.get("registered_via") or "") == "panel_sync":
+    source = str(payload.get("registered_via") or "")
+    if source == "panel_sync":
         return
     try:
         user_id = int(payload["user_id"])
@@ -65,7 +67,7 @@ async def on_user_registered(ctx: PluginContext, payload: dict[str, Any]) -> Non
             name=SIGN_UP,
             dedupe_key=f"sign_up:user:{user_id}",
             user_id=user_id,
-            params={},
+            params=sanitize_event_params(SIGN_UP, {"method": source.removesuffix("_oauth")}),
             occurred_at=datetime.now(UTC),
         )
 

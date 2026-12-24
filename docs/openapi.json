@@ -12424,6 +12424,24 @@
         "title": "LogOut",
         "type": "object"
       },
+      "LoginTrialOut": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "traffic_gb": {
+            "title": "Traffic Gb",
+            "type": "number"
+          }
+        },
+        "required": [
+          "days",
+          "traffic_gb"
+        ],
+        "title": "LoginTrialOut",
+        "type": "object"
+      },
       "MenuButtonInfo": {
         "properties": {
           "emoji_fallback": {
@@ -22162,6 +22180,17 @@
             },
             "title": "Languages",
             "type": "array"
+          },
+          "loginTrial": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoginTrialOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "logoUrl": {
             "title": "Logourl",
