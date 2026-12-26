@@ -22,6 +22,7 @@ from bot.app.web.webapp_auth import (
     verify_telegram_oauth_nonce,
 )
 from bot.services.registration_invite_gate import RegistrationInviteRequiredError
+from bot.services.user_funnel_log import log_auth_login
 from config.settings import Settings
 from config.tariffs_config import normalize_tariff_access_code
 from config.telegram_proxy import safe_telegram_network_error_detail
@@ -292,6 +293,7 @@ async def telegram_oauth_callback_route(request: web.Request) -> web.Response:
 
     async_session_factory: sessionmaker = get_session_factory(request)
     final_user_id: int | None = None
+    created_user = False
     source_user_id_for_cache: int | None = None
     linked_user_for_panel: User | None = None
     link_source_panel_uuid: str | None = None
@@ -353,6 +355,7 @@ async def telegram_oauth_callback_route(request: web.Request) -> web.Response:
                     settings,
                     referral_param=str(state.get("referral_code") or ""),
                 )
+                created_user = bool(getattr(db_user, "_webapp_created", False))
                 referral_applied = await _apply_referral_to_existing_user(
                     request,
                     session,
@@ -435,6 +438,13 @@ async def telegram_oauth_callback_route(request: web.Request) -> web.Response:
 
     if final_user_id:
         await _probe_telegram_notifications_for_user_id(request, int(final_user_id))
+        if purpose != "link" and not created_user:
+            await log_auth_login(
+                async_session_factory,
+                settings,
+                user_id=int(final_user_id),
+                method="telegram",
+            )
 
     token = create_webapp_session_token(settings, int(final_user_id))
     response = web.HTTPFound(_telegram_oauth_redirect_url(redirect_path, status="success"))
@@ -519,6 +529,7 @@ async def complete_telegram_login(
     referral_param = str(auth_payload.referral_code or auth_payload.start_param or "")
     async_session_factory: sessionmaker = get_session_factory(request)
     authenticated_user_id: int | None = None
+    created_user = False
     async with async_session_factory() as session:
         try:
             db_user = await _ensure_user_from_telegram(
@@ -527,6 +538,7 @@ async def complete_telegram_login(
                 settings,
                 referral_param=referral_param,
             )
+            created_user = bool(getattr(db_user, "_webapp_created", False))
             if db_user.is_banned:
                 await session.rollback()
                 return _json_error(403, "banned", "Access denied")
@@ -566,6 +578,13 @@ async def complete_telegram_login(
 
     await _invalidate_webapp_user_caches(settings, authenticated_user_id, include_devices=True)
     await _probe_telegram_notifications_for_user_id(request, int(authenticated_user_id))
+    if not created_user:
+        await log_auth_login(
+            async_session_factory,
+            settings,
+            user_id=int(authenticated_user_id),
+            method="telegram",
+        )
     token = create_webapp_session_token(settings, int(authenticated_user_id))
     if native:
         return json_response(

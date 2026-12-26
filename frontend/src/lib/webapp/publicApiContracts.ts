@@ -141,3 +141,8 @@ export type PartnerWithdrawalsResponse = GetResponse<"/api/partner/withdrawals">
 export type PartnerWithdrawalCreateResponse = PostResponse<"/api/partner/withdrawals">;
 export type PartnerWithdrawalCancelResponse = PostResponse<"/api/partner/withdrawals/{id}/cancel">;
 export type PartnerBalanceRenewResponse = PostResponse<"/api/partner/balance/renew">;
+
+export type ApiRequestOptions = RequestInit & {
+  /** Best-effort background request: skips global auth/maintenance handlers and boot abort binding. */
+  background?: boolean;
+};

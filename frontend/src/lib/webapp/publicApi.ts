@@ -6,6 +6,7 @@ import { readCookie } from "./session.js";
 import { requestSignal } from "./requestSignal.js";
 import type {
   ApiPathInput,
+  ApiRequestOptions,
   ApiResponseFor,
   BuiltApiPath,
   PostPayload,
@@ -94,11 +95,11 @@ export function buildApiUrl(path: string): string {
 }
 
 export type ApiClient = {
-  api<Path extends ApiPathInput, Options extends RequestInit | undefined = undefined>(
+  api<Path extends ApiPathInput, Options extends ApiRequestOptions | undefined = undefined>(
     path: Path,
     options?: Options
   ): Promise<ApiResponseFor<Path, Options>>;
-  apiUnchecked(path: string, options?: RequestInit): Promise<Record<string, unknown>>;
+  apiUnchecked(path: string, options?: ApiRequestOptions): Promise<Record<string, unknown>>;
   apiBlob(path: string, options?: RequestInit): Promise<Blob>;
   publicApi<Path extends ApiPathInput>(
     path: Path,
@@ -901,35 +902,39 @@ export function createApiClient({
 
   async function requestJson(
     path: string,
-    options: RequestInit = {}
+    options: ApiRequestOptions = {}
   ): Promise<Record<string, unknown>> {
-    if (mockApi) return (await mockApi(path, options, getMockContext())) as Record<string, unknown>;
+    const { background = false, ...fetchOptions } = options;
+    if (mockApi) {
+      return (await mockApi(path, fetchOptions, getMockContext())) as Record<string, unknown>;
+    }
 
-    const headers = authenticatedHeaders(options);
-    if (options.body && !headers.has("Content-Type") && !isFormDataBody(options.body)) {
+    const headers = authenticatedHeaders(fetchOptions);
+    if (fetchOptions.body && !headers.has("Content-Type") && !isFormDataBody(fetchOptions.body)) {
       headers.set("Content-Type", "application/json");
     }
 
     return fetchApiJson(
       buildApiUrl(path),
       path,
-      { ...options, headers },
+      { ...fetchOptions, headers },
       requestTimeoutMs,
       onUnauthorized,
-      onMaintenance
+      onMaintenance,
+      background
     );
   }
 
   async function api<
     Path extends ApiPathInput,
-    Options extends RequestInit | undefined = undefined,
+    Options extends ApiRequestOptions | undefined = undefined,
   >(path: Path, options: Options = {} as Options): Promise<ApiResponseFor<Path, Options>> {
     return (await requestJson(path, options)) as ApiResponseFor<Path, Options>;
   }
 
   async function apiUnchecked(
     path: string,
-    options: RequestInit = {}
+    options: ApiRequestOptions = {}
   ): Promise<Record<string, unknown>> {
     return requestJson(path, options);
   }

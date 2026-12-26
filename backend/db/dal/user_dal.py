@@ -224,6 +224,16 @@ async def create_user(
             else:
                 registered_via = "unknown"
         if registered_via:
+            if registered_via != "panel_sync":
+                from bot.services.user_funnel_log import log_registered_in_session
+
+                await log_registered_in_session(
+                    session,
+                    user=user,
+                    registered_via=registered_via,
+                    referred_by_id=user_data.get("referred_by_id"),
+                    partner_user_id=partner_user_id,
+                )
             event_payload = UserRegisteredPayload(
                 user_id=int(user.user_id),
                 language=user_data.get("language_code"),

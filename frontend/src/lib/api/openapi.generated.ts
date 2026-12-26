@@ -4217,6 +4217,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/funnel/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Funnel Event */
+    post: operations["post_funnel_event_route"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/gifts": {
     parameters: {
       query?: never;
@@ -14622,6 +14639,40 @@ export interface components {
       /** Provider */
       provider: string;
     };
+    /** WebAppFunnelEventPayload */
+    WebAppFunnelEventPayload: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action:
+        | "trial_offer_viewed"
+        | "trial_clicked"
+        | "setup_started"
+        | "connect_opened"
+        | "app_download_click"
+        | "subscription_import_click"
+        | "subscription_link_copy"
+        | "install_guide_share";
+      /**
+       * Screen
+       * @enum {string}
+       */
+      screen:
+        | "home"
+        | "install"
+        | "trial"
+        | "invite"
+        | "partner"
+        | "devices"
+        | "support"
+        | "settings"
+        | "notifications"
+        | "payment_history"
+        | "security"
+        | "status"
+        | "extensions";
+    };
     /** WebAppLanguagePayload */
     WebAppLanguagePayload: {
       /** Language */
@@ -23359,6 +23410,33 @@ export interface operations {
             /** @constant */
             ok: true;
           } & components["schemas"]["ExtensionRuntimeOut"];
+        };
+      };
+    };
+  };
+  post_funnel_event_route: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WebAppFunnelEventPayload"];
+      };
+    };
+    responses: {
+      /** @description JSON response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            ok: true;
+          };
         };
       };
     };

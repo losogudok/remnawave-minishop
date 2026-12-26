@@ -34,6 +34,7 @@ from bot.infra.event_payloads import (
 )
 from bot.services.partner_program_service import PartnerProgramService
 from bot.services.registration_invite_gate import evaluate_registration_invite
+from bot.services.user_funnel_log import log_auth_login
 from config.settings import Settings
 from config.tariffs_config import normalize_tariff_access_code
 from db.dal import user_dal, user_email_dal
@@ -741,6 +742,10 @@ async def _complete_external_login(
             merged_source_user_ids,
         )
     await _invalidate_webapp_user_caches(settings, int(user_id), include_devices=True)
+    if purpose == "login" and registration_event is None:
+        await log_auth_login(
+            async_session_factory, settings, user_id=int(user_id), method=provider.key
+        )
     token = create_webapp_session_token(settings, int(user_id))
     if native:
         return json_response(
@@ -934,6 +939,7 @@ async def external_oauth_pending_verify_route(request: web.Request) -> web.Respo
             user_id,
         )
     await _invalidate_webapp_user_caches(settings, int(user_id), include_devices=True)
+    await log_auth_login(async_session_factory, settings, user_id=int(user_id), method=provider.key)
     token = create_webapp_session_token(settings, int(user_id))
     response = _build_webapp_auth_response(
         settings,

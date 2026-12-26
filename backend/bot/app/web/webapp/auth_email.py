@@ -15,6 +15,7 @@ from bot.app.web.webapp_auth import create_webapp_session_token
 from bot.services.email_auth_service import EmailAuthService
 from bot.services.partner_program_service import PartnerProgramService
 from bot.services.registration_invite_gate import evaluate_registration_invite
+from bot.services.user_funnel_log import log_auth_login
 from config.settings import Settings
 from db.dal import security_dal, user_dal, user_email_dal
 from db.models import User
@@ -147,6 +148,12 @@ async def email_password_auth_route(request: web.Request) -> web.Response:
             logger.exception("Email password auth failed")
             return _json_error(500, "auth_failed", "Auth failed")
 
+    await log_auth_login(
+        async_session_factory,
+        settings,
+        user_id=int(authenticated_user_id),
+        method="password",
+    )
     token = create_webapp_session_token(settings, int(authenticated_user_id))
     return _build_webapp_auth_response(
         settings,
@@ -280,6 +287,13 @@ async def email_auth_verify_route(request: web.Request) -> web.Response:
             return _json_error(500, "auth_failed", "Auth failed")
 
     await _invalidate_webapp_user_caches(settings, int(db_user.user_id), include_devices=True)
+    if not created_user:
+        await log_auth_login(
+            async_session_factory,
+            settings,
+            user_id=int(db_user.user_id),
+            method="email",
+        )
 
     token = create_webapp_session_token(settings, int(db_user.user_id))
     return _build_webapp_auth_response(
@@ -395,6 +409,13 @@ async def email_auth_magic_route(request: web.Request) -> web.Response:
             return _json_error(500, "auth_failed", "Auth failed")
 
     await _invalidate_webapp_user_caches(settings, int(db_user.user_id), include_devices=True)
+    if not created_user:
+        await log_auth_login(
+            async_session_factory,
+            settings,
+            user_id=int(db_user.user_id),
+            method="email",
+        )
 
     session_token = create_webapp_session_token(settings, int(db_user.user_id))
     return _build_webapp_auth_response(

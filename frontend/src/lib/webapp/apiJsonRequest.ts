@@ -8,10 +8,11 @@ export async function fetchApiJson(
   options: RequestInit,
   requestTimeoutMs: number,
   onUnauthorized: () => void,
-  onMaintenance: () => void = () => {}
+  onMaintenance: () => void = () => {},
+  background: boolean = false
 ): Promise<Record<string, unknown>> {
   const { signal, cleanup } = requestSignal(
-    options.signal || currentBootSignal(),
+    background ? options.signal : options.signal || currentBootSignal(),
     requestTimeoutMs
   );
   const started = performance.now();
@@ -33,7 +34,7 @@ export async function fetchApiJson(
     if (signal?.aborted) throw new DOMException("request_cancelled", "AbortError");
     outcome = String(response.status);
     if (isMaintenanceResponse(response.status, payload)) {
-      onMaintenance();
+      if (!background) onMaintenance();
       throw maintenanceFailure();
     }
     if (response.status >= 500 || response.status === 429) {
@@ -42,7 +43,7 @@ export async function fetchApiJson(
         payload,
       });
     }
-    if (response.status === 401) onUnauthorized();
+    if (response.status === 401 && !background) onUnauthorized();
     return payload as Record<string, unknown>;
   } finally {
     recordClientTiming(

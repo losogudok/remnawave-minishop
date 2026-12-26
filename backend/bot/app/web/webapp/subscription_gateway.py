@@ -6,12 +6,13 @@ from collections import deque
 from aiohttp import web
 from multidict import CIMultiDict
 
-from bot.app.web.context import get_settings
+from bot.app.web.context import get_optional_session_factory, get_settings
 from bot.services.remnawave_subscription_source import (
     RemnawaveSubscriptionSource,
     SubscriptionTransportError,
 )
 from bot.services.subscription_delivery import DeliveryRequest, SubscriptionDeliveryService
+from bot.services.user_funnel_log import log_subscription_config_fetched
 from bot.utils.request_security import request_client_ip
 from config.settings import Settings
 
@@ -25,8 +26,8 @@ _CLIENT_UA = (
     "mihomo",
     "sing-box",
     "singbox",
-    "v2ray",
     "v2rayn",
+    "v2ray",
     "shadowrocket",
     "stash",
     "streisand",
@@ -119,6 +120,17 @@ async def _rate_limited(request: web.Request, token: str, client_ip: str) -> web
     return await public_subscription_limit(request, token)
 
 
+def _detected_client_label(request: web.Request) -> str:
+    client_type = str(request.match_info.get("client_type") or "").strip().lower()
+    if client_type:
+        return client_type
+    ua = request.headers.get("User-Agent", "").lower()
+    for marker in _CLIENT_UA:
+        if marker in ua:
+            return marker
+    return "client"
+
+
 async def subscription_gateway_route(request: web.Request) -> web.Response:
     settings: Settings = get_settings(request)
     try:
@@ -168,6 +180,14 @@ async def subscription_gateway_route(request: web.Request) -> web.Response:
         return _error(exc.status)
     finally:
         semaphore.release()
+    access_user_id = getattr(access, "user_id", None)
+    if result.status < 400 and isinstance(access_user_id, int):
+        await log_subscription_config_fetched(
+            get_optional_session_factory(request),
+            settings,
+            user_id=access_user_id,
+            client=_detected_client_label(request),
+        )
     headers = CIMultiDict(result.headers)
     if settings.SUBSCRIPTION_GATEWAY_REWRITE_PROFILE_PAGE_URL:
         page_url = _public_install_url(request, token)

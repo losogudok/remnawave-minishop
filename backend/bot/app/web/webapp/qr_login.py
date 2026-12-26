@@ -24,6 +24,7 @@ from bot.app.web.webapp_auth import (
     create_webapp_session_token,
     verify_signed_telegram_oauth_state,
 )
+from bot.services.user_funnel_log import log_auth_login
 from bot.utils.user_agent import describe_user_agent
 from config.settings import Settings
 from db.dal import qr_login_dal, user_dal
@@ -222,6 +223,7 @@ async def qr_login_poll_route(request: web.Request) -> web.Response:
             match_number=result.match_number,
         )
     await _invalidate_webapp_user_caches(settings, user_id)
+    await log_auth_login(async_session_factory, settings, user_id=user_id, method="qr")
     response = _build_webapp_auth_response(
         settings,
         {"ok": True, "status": "approved", "user_id": user_id, "telegram_id": telegram_id},

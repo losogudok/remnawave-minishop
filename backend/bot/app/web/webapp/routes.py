@@ -133,6 +133,7 @@ from .external_oauth import (
     external_oauth_pending_verify_route,
     external_oauth_start_route,
 )
+from .funnel import funnel_event_route
 from .gifts import gift_claim_route, gift_options_route, gift_preview_route, gifts_route
 from .guides import (
     public_subscription_guides_route,
@@ -460,6 +461,7 @@ def setup_subscription_webapp_routes(app: web.Application) -> None:
     app.router.add_post("/api/promo/apply", apply_promo_route)
     app.router.add_post("/api/promo/status", promo_status_route)
     app.router.add_post("/api/plans/viewed", plans_viewed_route)
+    app.router.add_post("/api/funnel/events", funnel_event_route)
     from .trial_captcha import trial_captcha_route, trial_captcha_verify_route
 
     app.router.add_get("/api/trial/captcha", trial_captcha_route)

@@ -5,6 +5,7 @@ from aiohttp import web
 from sqlalchemy.orm import sessionmaker
 
 from bot.app.web.context import (
+    get_optional_session_factory,
     get_promo_code_service,
     get_session_factory,
     get_settings,
@@ -36,6 +37,7 @@ from bot.services.grant_wallet_renewal import grant_balance_renewal_tariff_key
 from bot.services.promo_code_service import PromoCheckoutRequired, PromoCodeService
 from bot.services.subscription_service_impl.core import SubscriptionService
 from bot.services.subscription_service_impl.renewal import quote_grant_balance_renewal
+from bot.services.user_funnel_log import log_trial_failed
 from bot.utils.config_link import prepare_config_links
 from bot.utils.install_links import ensure_user_install_guide_share_url
 from config.settings import Settings
@@ -406,9 +408,24 @@ async def activate_trial_route(request: web.Request) -> web.Response:
         return rate_limit_response
 
     settings: Settings = get_settings(request)
+    optional_session_factory = get_optional_session_factory(request)
     if not settings.TRIAL_ENABLED or settings.TRIAL_DURATION_DAYS <= 0:
+        await log_trial_failed(
+            optional_session_factory,
+            settings,
+            user_id=user_id,
+            source="webapp",
+            reason="trial_unavailable",
+        )
         return _json_error(400, "trial_unavailable", "Trial is not available")
     if settings.TRIAL_PAYMENT_ENABLED:
+        await log_trial_failed(
+            optional_session_factory,
+            settings,
+            user_id=user_id,
+            source="webapp",
+            reason="trial_payment_required",
+        )
         return _json_error(
             402,
             "trial_payment_required",
@@ -417,6 +434,7 @@ async def activate_trial_route(request: web.Request) -> web.Response:
 
     async_session_factory: sessionmaker = get_session_factory(request)
     subscription_service: SubscriptionService = get_subscription_service(request)
+    trial_failure: tuple[str, web.Response] | None = None
     async with async_session_factory() as session:
         db_user = await user_dal.get_user_by_id(session, user_id)
         if not db_user or db_user.is_banned:
@@ -430,87 +448,108 @@ async def activate_trial_route(request: web.Request) -> web.Response:
             db_user,
         )
         if oauth_required_reason:
-            return _json_error(
-                400,
-                (
-                    "trial_telegram_required"
-                    if oauth_required_reason == "disposable_email"
-                    else "trial_oauth_required"
+            error_code = (
+                "trial_telegram_required"
+                if oauth_required_reason == "disposable_email"
+                else "trial_oauth_required"
+            )
+            trial_failure = (
+                error_code,
+                _json_error(
+                    400,
+                    error_code,
+                    oauth_required_reason,
                 ),
-                oauth_required_reason,
             )
-
-        activation_result = await subscription_service.activate_trial_subscription(session, user_id)
-        if not activation_result or not activation_result.get("activated"):
-            await session.rollback()
-            message_key = (
-                activation_result.get("message_key", "trial_activation_failed")
-                if activation_result
-                else "trial_activation_failed"
+        else:
+            activation_result = await subscription_service.activate_trial_subscription(
+                session, user_id
             )
-            status = _TRIAL_ACTIVATION_FAILURE_STATUSES.get(message_key, 400)
-            if message_key == "trial_captcha_required":
-                status = 403
-            elif message_key == "trial_captcha_unavailable":
-                status = 503
-            message = _localized_webapp_message(request, lang, message_key)
-            return _json_error(status, message_key, message)
+            if not activation_result or not activation_result.get("activated"):
+                await session.rollback()
+                message_key = (
+                    activation_result.get("message_key", "trial_activation_failed")
+                    if activation_result
+                    else "trial_activation_failed"
+                )
+                status = _TRIAL_ACTIVATION_FAILURE_STATUSES.get(message_key, 400)
+                if message_key == "trial_captcha_required":
+                    status = 403
+                elif message_key == "trial_captcha_unavailable":
+                    status = 503
+                message = _localized_webapp_message(request, lang, message_key)
+                trial_failure = (str(message_key), _json_error(status, message_key, message))
+            else:
+                end_date = activation_result.get("end_date")
+                public_share_url = (
+                    await ensure_user_install_guide_share_url(session, settings, user_id)
+                    if settings.SUBSCRIPTION_GATEWAY_ENABLED
+                    and settings.SUBSCRIPTION_LINK_MODE == "minishop"
+                    else None
+                )
+                config_link, connect_url = await prepare_config_links(
+                    settings,
+                    activation_result.get("subscription_url"),
+                    public_share_url=public_share_url,
+                )
 
-        end_date = activation_result.get("end_date")
-        public_share_url = (
-            await ensure_user_install_guide_share_url(session, settings, user_id)
-            if settings.SUBSCRIPTION_GATEWAY_ENABLED
-            and settings.SUBSCRIPTION_LINK_MODE == "minishop"
-            else None
-        )
-        config_link, connect_url = await prepare_config_links(
-            settings,
-            activation_result.get("subscription_url"),
-            public_share_url=public_share_url,
-        )
+                try:
+                    await message_log_dal.create_message_log_no_commit(
+                        session,
+                        {
+                            "user_id": user_id,
+                            "telegram_username": getattr(db_user, "username", None),
+                            "telegram_first_name": getattr(db_user, "first_name", None),
+                            "event_type": "webapp_trial_activate",
+                            "content": (
+                                f"Trial activated via WebApp for user_id={user_id}; "
+                                f"email={getattr(db_user, 'email', None) or 'N/A'}"
+                            ),
+                            "is_admin_event": False,
+                            "target_user_id": user_id,
+                            "timestamp": datetime.now(UTC),
+                        },
+                    )
+                except Exception:
+                    logger.exception("Failed to add WebApp trial activation audit log")
 
-        try:
-            await message_log_dal.create_message_log_no_commit(
-                session,
-                {
-                    "user_id": user_id,
-                    "telegram_username": getattr(db_user, "username", None),
-                    "telegram_first_name": getattr(db_user, "first_name", None),
-                    "event_type": "webapp_trial_activate",
-                    "content": (
-                        f"Trial activated via WebApp for user_id={user_id}; "
-                        f"email={getattr(db_user, 'email', None) or 'N/A'}"
-                    ),
-                    "is_admin_event": False,
-                    "target_user_id": user_id,
-                    "timestamp": datetime.now(UTC),
-                },
-            )
-        except Exception:
-            logger.exception("Failed to add WebApp trial activation audit log")
+                await session.commit()
 
-        await session.commit()
+                try:
+                    from db.dal import ad_dal as _ad_dal
 
-        try:
-            from db.dal import ad_dal as _ad_dal
+                    await _ad_dal.mark_trial_activated(session, user_id)
+                    await session.commit()
+                except Exception:
+                    await session.rollback()
+                    logger.exception("Failed to mark WebApp trial activation for ad attribution")
 
-            await _ad_dal.mark_trial_activated(session, user_id)
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            logger.exception("Failed to mark WebApp trial activation for ad attribution")
+                return json_response(
+                    {
+                        "ok": True,
+                        "activated": True,
+                        "days": activation_result.get("days", settings.TRIAL_DURATION_DAYS),
+                        "end_date": (
+                            end_date.isoformat() if isinstance(end_date, datetime) else None
+                        ),
+                        "end_date_text": _format_webapp_datetime(end_date)
+                        if isinstance(end_date, datetime)
+                        else None,
+                        "traffic_gb": activation_result.get(
+                            "traffic_gb", settings.TRIAL_TRAFFIC_LIMIT_GB
+                        ),
+                        "config_link": config_link,
+                        "connect_url": connect_url or config_link,
+                    }
+                )
 
-        return json_response(
-            {
-                "ok": True,
-                "activated": True,
-                "days": activation_result.get("days", settings.TRIAL_DURATION_DAYS),
-                "end_date": end_date.isoformat() if isinstance(end_date, datetime) else None,
-                "end_date_text": _format_webapp_datetime(end_date)
-                if isinstance(end_date, datetime)
-                else None,
-                "traffic_gb": activation_result.get("traffic_gb", settings.TRIAL_TRAFFIC_LIMIT_GB),
-                "config_link": config_link,
-                "connect_url": connect_url or config_link,
-            }
-        )
+    assert trial_failure is not None
+    failure_reason, failure_response = trial_failure
+    await log_trial_failed(
+        async_session_factory,
+        settings,
+        user_id=user_id,
+        source="webapp",
+        reason=failure_reason,
+    )
+    return failure_response

@@ -10,10 +10,12 @@
     reportOnboardingScreen,
     resetOnboardingAuth,
     setOnboardingAuthenticated,
+    setProfileFunnelSink,
     toOnboardingScreen,
     withOnboardingSignalActions,
     type OnboardingSignalContext,
   } from "./lib/webapp/onboardingSignals";
+  import { createProfileFunnelReporter } from "./lib/webapp/profileFunnel";
   import { Toaster, toast as sonnerToast } from "svelte-sonner";
   import { Tooltip } from "$components/ui/primitives.js";
   import { setPwaInstallTelegramContext } from "./lib/webapp/pwaInstall.svelte";
@@ -750,6 +752,9 @@
   onMount(() => {
     if (isPreviewBoard) return;
     if (isAppLaunchRoute) return;
+    if (!MOCK && !isDocsDemo) {
+      setProfileFunnelSink(createProfileFunnelReporter(api));
+    }
     const onPopState = popstateLifecycle.handlePopstate;
     window.addEventListener("popstate", onPopState);
     const cleanupResumeLifecycle = resumeLifecycle.mount();

@@ -21050,6 +21050,50 @@
         "title": "WebAppExternalIdentityPayload",
         "type": "object"
       },
+      "WebAppFunnelEventPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "trial_offer_viewed",
+              "trial_clicked",
+              "setup_started",
+              "connect_opened",
+              "app_download_click",
+              "subscription_import_click",
+              "subscription_link_copy",
+              "install_guide_share"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "screen": {
+            "enum": [
+              "home",
+              "install",
+              "trial",
+              "invite",
+              "partner",
+              "devices",
+              "support",
+              "settings",
+              "notifications",
+              "payment_history",
+              "security",
+              "status",
+              "extensions"
+            ],
+            "title": "Screen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "screen"
+        ],
+        "title": "WebAppFunnelEventPayload",
+        "type": "object"
+      },
       "WebAppLanguagePayload": {
         "properties": {
           "language": {
@@ -39952,6 +39996,55 @@
         "summary": "Extension Runtime",
         "tags": [
           "extensions"
+        ]
+      }
+    },
+    "/api/funnel/events": {
+      "post": {
+        "operationId": "post_funnel_event_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebAppFunnelEventPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "const": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "JSON response"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Funnel Event",
+        "tags": [
+          "funnel"
         ]
       }
     },

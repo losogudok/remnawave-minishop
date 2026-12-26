@@ -195,6 +195,10 @@ def get_session_factory(request: web.Request) -> sessionmaker:
     return get_app_session_factory(request.app)
 
 
+def get_optional_session_factory(request: web.Request) -> sessionmaker | None:
+    return _optional_value(request.app, SESSION_FACTORY, "async_session_factory")
+
+
 def get_bot(request: web.Request) -> Bot:
     return _required_value(request.app, BOT, "bot")
 

@@ -80,6 +80,15 @@ export type OnboardingSignalAdapterHost = {
   onSignal: (listener: (signal: OnboardingSignal) => void) => () => void;
 };
 
+export type ProfileFunnelSink = {
+  report: (
+    action: Exclude<OnboardingSignalAction, "screen_viewed">,
+    screen: OnboardingSignalScreen,
+    surface: OnboardingSignalSurface
+  ) => void;
+  reset?: () => void;
+};
+
 type SignalListener = (signal: OnboardingSignal) => void;
 
 type HostState = {
@@ -132,6 +141,12 @@ function createState(): HostState {
 
 let state: HostState = createState();
 let initEpoch = 0;
+let profileFunnelSink: ProfileFunnelSink | null = null;
+
+/** Register or clear the optional first-party authenticated profile funnel sink. */
+export function setProfileFunnelSink(sink: ProfileFunnelSink | null): void {
+  profileFunnelSink = sink;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -599,6 +614,13 @@ export function reportOnboardingAction(
   screen: OnboardingSignalScreen,
   surface: OnboardingSignalSurface
 ): void {
+  if (state.authenticated && surface === "app" && profileFunnelSink !== null) {
+    try {
+      profileFunnelSink.report(action, screen, surface);
+    } catch {
+      // First-party funnel logging stays isolated from product flows.
+    }
+  }
   if (!state.initialized || state.descriptors.length === 0) return;
   if (action === "login_viewed" || accountMilestones.has(action)) {
     if (state.reportedViews.has(action)) return;
@@ -628,6 +650,11 @@ export function setOnboardingAuthenticated(): void {
 export function resetOnboardingAuth(): void {
   state.authenticated = false;
   state.authMethod = undefined;
+  try {
+    profileFunnelSink?.reset?.();
+  } catch {
+    // Sink reset failures stay isolated.
+  }
   for (const action of accountMilestones) state.reportedViews.delete(action);
   state.signalHistory = state.signalHistory.filter(
     (signal) =>
@@ -663,6 +690,7 @@ export function subscribeOnboardingSignals(listener: SignalListener): () => void
 /** Tear down injected scripts and adapters; also used to reset state in tests. */
 export function destroyOnboardingSignals(): void {
   initEpoch++;
+  profileFunnelSink = null;
   try {
     if (typeof document !== "undefined") {
       for (const element of Array.from(document.querySelectorAll(`script[${SCRIPT_ATTRIBUTE}]`))) {

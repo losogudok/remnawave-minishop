@@ -20,6 +20,7 @@ from bot.middlewares.i18n import JsonI18n
 from bot.services.panel_api_service import PanelApiService
 from bot.services.subscription_service_impl.core import SubscriptionService
 from bot.services.telegram_account import require_telegram_account_id
+from bot.services.user_funnel_log import log_trial_failed_in_session
 from bot.utils.callback_answer import callback_message
 from bot.utils.config_link import prepare_config_links
 from bot.utils.install_links import (
@@ -69,6 +70,9 @@ async def request_trial_confirmation_handler(
         pass
 
     if not settings.TRIAL_ENABLED:
+        await log_trial_failed_in_session(
+            session, settings, user_id=user_id, source="bot", reason="trial_unavailable"
+        )
         await callback_message(callback).edit_text(
             _("trial_feature_disabled"),
             reply_markup=menu_keyboard(current_lang, i18n, settings, False),
@@ -78,6 +82,9 @@ async def request_trial_confirmation_handler(
         return
 
     if settings.TRIAL_PAYMENT_ENABLED:
+        await log_trial_failed_in_session(
+            session, settings, user_id=user_id, source="bot", reason="trial_payment_required"
+        )
         await callback_message(callback).edit_text(
             _("trial_payment_required"),
             reply_markup=menu_keyboard(current_lang, i18n, settings, True),
@@ -87,6 +94,13 @@ async def request_trial_confirmation_handler(
         return
 
     if await subscription_service.has_trial_blocking_subscription(session, user_id):
+        await log_trial_failed_in_session(
+            session,
+            settings,
+            user_id=user_id,
+            source="bot",
+            reason="trial_already_had_subscription_or_trial",
+        )
         await callback_message(callback).edit_text(
             _("trial_already_had_subscription_or_trial"),
             reply_markup=menu_keyboard(current_lang, i18n, settings, False),
@@ -95,9 +109,13 @@ async def request_trial_confirmation_handler(
             await callback.answer()
         return
 
-    if not await ensure_bot_trial_captcha(
+    captcha_reason = await ensure_bot_trial_captcha(
         callback, settings, user_id, i18n, current_lang, state, context=context
-    ):
+    )
+    if captcha_reason is not None:
+        await log_trial_failed_in_session(
+            session, settings, user_id=user_id, source="bot", reason=captcha_reason
+        )
         return
     activation_result = await subscription_service.activate_trial_subscription(session, user_id)
 
@@ -159,6 +177,13 @@ async def request_trial_confirmation_handler(
             activation_result.get("message_key", "trial_activation_failed")
             if activation_result
             else "trial_activation_failed"
+        )
+        await log_trial_failed_in_session(
+            session,
+            settings,
+            user_id=user_id,
+            source="bot",
+            reason=str(message_key_from_service),
         )
         final_message_text_in_chat = _(message_key_from_service)
         with contextlib.suppress(Exception):
@@ -225,6 +250,9 @@ async def confirm_activate_trial_handler(
         return
 
     if not settings.TRIAL_ENABLED:
+        await log_trial_failed_in_session(
+            session, settings, user_id=user_id, source="bot", reason="trial_unavailable"
+        )
         with contextlib.suppress(Exception):
             await callback.answer(_("trial_feature_disabled"), show_alert=True)
 
@@ -233,6 +261,9 @@ async def confirm_activate_trial_handler(
         )
         return
     if settings.TRIAL_PAYMENT_ENABLED:
+        await log_trial_failed_in_session(
+            session, settings, user_id=user_id, source="bot", reason="trial_payment_required"
+        )
         with contextlib.suppress(Exception):
             await callback.answer(_("trial_payment_required"), show_alert=True)
         await send_main_menu(
@@ -240,6 +271,13 @@ async def confirm_activate_trial_handler(
         )
         return
     if await subscription_service.has_trial_blocking_subscription(session, user_id):
+        await log_trial_failed_in_session(
+            session,
+            settings,
+            user_id=user_id,
+            source="bot",
+            reason="trial_already_had_subscription_or_trial",
+        )
         with contextlib.suppress(Exception):
             await callback.answer(_("trial_already_had_subscription_or_trial"), show_alert=True)
         await send_main_menu(
@@ -248,9 +286,13 @@ async def confirm_activate_trial_handler(
         return
 
     _data, context = split_callback_context(callback.data or "")
-    if not await ensure_bot_trial_captcha(
+    captcha_reason = await ensure_bot_trial_captcha(
         callback, settings, user_id, i18n, current_lang, state, context=context
-    ):
+    )
+    if captcha_reason is not None:
+        await log_trial_failed_in_session(
+            session, settings, user_id=user_id, source="bot", reason=captcha_reason
+        )
         return
     activation_result = await subscription_service.activate_trial_subscription(session, user_id)
 
@@ -301,6 +343,13 @@ async def confirm_activate_trial_handler(
             activation_result.get("message_key", "trial_activation_failed")
             if activation_result
             else "trial_activation_failed"
+        )
+        await log_trial_failed_in_session(
+            session,
+            settings,
+            user_id=user_id,
+            source="bot",
+            reason=str(message_key_from_service),
         )
         final_message_text_in_chat = _(message_key_from_service)
         with contextlib.suppress(Exception):

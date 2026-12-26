@@ -36,6 +36,7 @@ class SubscriptionAccess:
     panel_short_uuid: str
     panel_url: str
     username: str
+    user_id: int | None = None
 
 
 async def resolve_subscription_access(
@@ -113,4 +114,5 @@ async def _resolve_subscription_access(
         panel_short_uuid=short_uuid,
         panel_url=panel_url,
         username=str(panel_user.get("username") or "").strip(),
+        user_id=int(current.user_id) if getattr(current, "user_id", None) is not None else None,
     )

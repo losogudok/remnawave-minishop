@@ -17,6 +17,7 @@ from sqlalchemy.orm import sessionmaker
 
 from bot.app.web.context import get_session_factory, get_settings
 from bot.app.web.webapp_auth import create_webapp_session_token
+from bot.services.user_funnel_log import log_auth_login
 from config.settings import Settings
 from db.dal import user_dal
 from db.models import (
@@ -285,6 +286,7 @@ async def _passkey_auth_verify(request: web.Request, *, merge: bool = False) -> 
             return _json_error(410, "account_merge_proof_expired", "Repeat account linking")
         return response
     await _invalidate_webapp_user_caches(settings, user_id)
+    await log_auth_login(async_session_factory, settings, user_id=user_id, method="passkey")
     token = create_webapp_session_token(settings, user_id)
     return _build_webapp_auth_response(settings, {"ok": True}, token=token)
 

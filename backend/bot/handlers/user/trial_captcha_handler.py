@@ -43,10 +43,11 @@ async def ensure_bot_trial_captcha(
     state: FSMContext | None,
     *,
     context: str | None = None,
-) -> bool:
+) -> str | None:
+    """Return ``None`` when captcha is verified, otherwise the failure/challenge code."""
     try:
         if await captcha_verified(settings, user_id):
-            return True
+            return None
         if state is None or not isinstance(callback.message, types.Message):
             raise TrialCaptchaError("trial_captcha_unavailable", 503)
         challenge = await create_trial_challenge(settings, user_id)
@@ -71,9 +72,10 @@ async def ensure_bot_trial_captcha(
             ),
         )
         await callback.answer()
+        return "trial_captcha_required"
     except TrialCaptchaError as exc:
         await callback.answer(i18n.gettext(language, exc.code), show_alert=True)
-    return False
+        return exc.code
 
 
 @router.callback_query(F.data.startswith("trial_captcha:cancel:"))

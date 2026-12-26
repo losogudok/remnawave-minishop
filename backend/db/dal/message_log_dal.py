@@ -124,6 +124,24 @@ async def count_user_message_logs(session: AsyncSession, user_id_to_search: int)
     return result.scalar_one()
 
 
+async def has_user_event(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    event_type: str,
+) -> bool:
+    stmt = (
+        select(MessageLog.log_id)
+        .where(
+            MessageLog.user_id == int(user_id),
+            MessageLog.event_type == event_type,
+        )
+        .limit(1)
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none() is not None
+
+
 async def has_recent_target_event(
     session: AsyncSession,
     *,

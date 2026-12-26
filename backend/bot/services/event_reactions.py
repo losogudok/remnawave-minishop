@@ -20,6 +20,7 @@ from bot.services.event_reactions_account import AccountEventReactionsMixin
 from bot.services.event_reactions_external_auth import (
     EXTERNAL_REGISTRATION_PROVIDERS,
 )
+from bot.services.event_reactions_funnel import FunnelEventReactionsMixin
 from bot.services.event_reactions_partner import PartnerEventReactionsMixin
 from bot.services.event_reactions_payment_details import (
     _format_failed_payment_details,
@@ -268,7 +269,11 @@ def _has_superseding_success(
     return False
 
 
-class CoreEventReactions(AccountEventReactionsMixin, PartnerEventReactionsMixin):
+class CoreEventReactions(
+    AccountEventReactionsMixin,
+    PartnerEventReactionsMixin,
+    FunnelEventReactionsMixin,
+):
     def __init__(self, ctx: PluginContext) -> None:
         self.ctx = ctx
 
@@ -357,6 +362,7 @@ class CoreEventReactions(AccountEventReactionsMixin, PartnerEventReactionsMixin)
         user_id = payload.get("user_id")
         if user_id is None:
             return
+        await self._log_trial_activated_funnel(payload)
         user = await self._load_user(user_id)
         service = self._notification_service()
         end_date = _parse_datetime(payload.get("end_date")) or datetime.now(UTC)
@@ -387,6 +393,7 @@ class CoreEventReactions(AccountEventReactionsMixin, PartnerEventReactionsMixin)
         user_id = payload.get("user_id")
         if user_id is None:
             return
+        await self._log_registered_funnel(payload)
         user = await self._load_user(user_id)
         service = self._notification_service()
         if service is None:
@@ -546,6 +553,7 @@ class CoreEventReactions(AccountEventReactionsMixin, PartnerEventReactionsMixin)
         user_id = payload.get("user_id")
         if user_id is None:
             return
+        await self._log_payment_canceled_funnel(payload)
         try:
             await invalidate_webapp_user_caches(
                 self.ctx.settings,
@@ -832,6 +840,13 @@ def register_core_reactions(ctx: PluginContext) -> None:
         (events.PARTNER_STATUS_CHANGED, reactions.on_partner_status_changed),
         (events.PARTNER_WITHDRAWAL_REQUESTED, reactions.on_partner_withdrawal_requested),
         (events.PARTNER_WITHDRAWAL_STATUS_CHANGED, reactions.on_partner_withdrawal_status_changed),
+        (events.PLANS_VIEWED, reactions.on_plans_viewed),
+        (events.PANEL_WEBHOOK_RECEIVED, reactions.on_panel_webhook_received),
+        (events.DEVICE_CONNECTED, reactions.on_device_connected),
+        (events.DEVICE_LIMIT_REACHED, reactions.on_device_limit_reached),
+        (events.SUBSCRIPTION_EXPIRED, reactions.on_subscription_expired),
+        (events.SUBSCRIPTION_LAPSED, reactions.on_subscription_lapsed),
+        (events.SUBSCRIPTION_AUTO_RENEW_FAILED, reactions.on_subscription_auto_renew_failed),
     ]
     for event_name, handler in subscriptions:
         events.subscribe(event_name, handler)

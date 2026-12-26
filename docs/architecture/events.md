@@ -103,7 +103,7 @@
 
 Источники события: `backend/bot/services/hwid_device_notifications.py`
 
-Реакции Core: нет
+Реакции Core: `CoreEventReactions.on_device_connected`
 
 | Поле | Тип | Значение по умолчанию |
 | --- | --- | --- |
@@ -123,7 +123,7 @@
 
 Источники события: `backend/bot/services/hwid_device_notifications.py`
 
-Реакции Core: нет
+Реакции Core: `CoreEventReactions.on_device_limit_reached`
 
 | Поле | Тип | Значение по умолчанию |
 | --- | --- | --- |
@@ -141,7 +141,7 @@
 
 Источники события: `backend/bot/services/panel_webhook_service.py`
 
-Реакции Core: нет
+Реакции Core: `CoreEventReactions.on_panel_webhook_received`
 
 | Поле | Тип | Значение по умолчанию |
 | --- | --- | --- |
@@ -396,7 +396,7 @@
 
 Источники события: `backend/bot/app/web/webapp/billing_contracts.py`, `backend/bot/app/web/webapp/billing_options.py`, `backend/bot/app/web/webapp/payloads.py`, `backend/bot/services/behavior_events.py`
 
-Реакции Core: нет
+Реакции Core: `CoreEventReactions.on_plans_viewed`
 
 | Поле | Тип | Значение по умолчанию |
 | --- | --- | --- |
@@ -455,7 +455,7 @@
 
 Источники события: `backend/bot/payment_providers/shared/webhooks.py`, `backend/bot/services/subscription_service_impl/renewal.py`
 
-Реакции Core: нет
+Реакции Core: `CoreEventReactions.on_subscription_auto_renew_failed`
 
 | Поле | Тип | Значение по умолчанию |
 | --- | --- | --- |
@@ -494,7 +494,7 @@
 
 Источники события: `backend/bot/services/subscription_notification_worker.py`
 
-Реакции Core: нет
+Реакции Core: `CoreEventReactions.on_subscription_expired`
 
 | Поле | Тип | Значение по умолчанию |
 | --- | --- | --- |
@@ -528,7 +528,7 @@
 
 Источники события: `backend/bot/services/subscription_notification_worker.py`
 
-Реакции Core: нет
+Реакции Core: `CoreEventReactions.on_subscription_lapsed`
 
 | Поле | Тип | Значение по умолчанию |
 | --- | --- | --- |
